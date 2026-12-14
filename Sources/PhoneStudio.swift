@@ -18,6 +18,15 @@ struct Phone: Codable, Equatable, Identifiable {
     var chip = "K1"
     var price = 599
     var note = ""
+    var refresh: Int? = nil
+    var material: String? = nil
+    var thickness: Double? = nil
+    var segment: String? = nil
+    var slogan: String? = nil
+    var glass: Bool? = nil
+    var cameraMP: Int? = nil
+    var alwaysOn: Bool? = nil
+    var haptics: Bool? = nil
 }
 struct Save: Codable {
     var phone = Phone()
@@ -39,23 +48,23 @@ struct Studio: View {
     @State private var tab = 0
     @State private var message = ""
     var color: Color { palette[save.phone.accent] }
-    var cost: Int { 90 + save.phone.ram * 7 + save.phone.storage / 4 + save.phone.battery / 100 + save.phone.cameras * 25 + (save.phone.chip == "K3" ? 100 : save.phone.chip == "K2" ? 50 : 0) }
+    var cost: Int { 90 + (save.phone.refresh ?? 60)/3 + (save.phone.cameraMP ?? 12)/2 + (save.phone.material == "Титан" ? 65 : 0) + save.phone.ram * 7 + save.phone.storage / 4 + save.phone.battery / 100 + save.phone.cameras * 25 + (save.phone.chip == "K3" ? 100 : save.phone.chip == "K2" ? 50 : 0) }
     var body: some View {
         VStack(spacing: 0) {
             if tab != 2 {
             HStack {
                 VStack(alignment: .leading) {
                     Text("KIKWOX / STUDIO").font(.caption.bold()).tracking(3).foregroundStyle(color)
-                    Text(["Конструктор","Редактор ОС","Тест телефона","Компания"][tab]).font(.largeTitle.bold())
+                    Text(["Создание","Редактор ОС","Тест телефона","Компания"][tab]).font(.system(size: 29, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
                 }
                 Spacer()
                 Text("$" + save.cash.formatted()).font(.caption.monospacedDigit()).foregroundStyle(.green)
             }.padding()
             }
             Group {
-                if tab == 0 { hardware }
+                if tab == 0 { CreationWizard(phone: $save.phone, cash: save.cash, cost: cost, test: { tab = 2 }, release: { tab = 3 }) }
                 else if tab == 1 { editor }
-                else if tab == 2 { VirtualPhone(phone: $save.phone, exit: { tab = 1 }) }
+                else if tab == 2 { VirtualPhone(phone: $save.phone, exit: { tab = 0 }) }
                 else { company }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             if tab != 2 {
@@ -68,9 +77,9 @@ struct Studio: View {
                         }.foregroundStyle(tab == i ? color : .gray).frame(maxWidth: .infinity)
                     }.buttonStyle(.plain)
                 }
-            }.padding(.vertical, 12).background(.ultraThinMaterial)
+            }.padding(.vertical, 12).studioGlass(24).padding(.horizontal, 12).padding(.bottom, 5)
             }
-        }.background(Color(red: 0.045, green: 0.06, blue: 0.09))
+        }.background { ZStack { Color(red: 0.045, green: 0.06, blue: 0.09); RadialGradient(colors: [color.opacity(0.19), .clear], center: .topTrailing, startRadius: 0, endRadius: 420) }.ignoresSafeArea() }.tint(color)
         .onChange(of: save.phone) { _,_ in persist() }
         .onChange(of: save.cash) { _,_ in persist() }
         .onChange(of: save.released) { _,_ in persist() }
@@ -182,7 +191,8 @@ struct PhoneScene: UIViewRepresentable {
             g.firstMaterial?.roughness.contents = 0.32
             let n = SCNNode(geometry: g); n.position = SCNVector3(x,y,z); root.addChildNode(n)
         }
-        part(1.42,h,0.16,0.075,finishes[phone.body],0,0,0)
+        let depth = CGFloat((phone.thickness ?? 8) / 50)
+        part(1.42,h,depth,0.075,finishes[phone.body],0,0,0)
         part(1.32,h-0.1,0.025,0.065,.black,0,0,0.087)
         part(1.24,h-0.22,0.012,0.06,.systemIndigo,0,0,0.103)
         part(0.35,0.075,0.018,0.035,.black,0,Float(h/2)-0.18,0.115)
@@ -194,9 +204,9 @@ struct PhoneScene: UIViewRepresentable {
             n.position = SCNVector3(-0.43 + Float(i%2)*0.35, Float(h/2)-0.32-Float(i/2)*0.36,-0.11)
             root.addChildNode(n)
         }
-        root.eulerAngles = SCNVector3(0.10,-0.45,0)
+        root.eulerAngles = SCNVector3(0.06,-0.23,0)
         s.rootNode.addChildNode(root)
-        let camera = SCNNode(); camera.camera = SCNCamera(); camera.position = SCNVector3(0,0,5.7); s.rootNode.addChildNode(camera)
+        let camera = SCNNode(); camera.camera = SCNCamera(); camera.position = SCNVector3(0,0,4.35); camera.camera?.fieldOfView = 48; s.rootNode.addChildNode(camera)
         view.scene = s; view.pointOfView = camera
     }
 }
@@ -211,6 +221,11 @@ struct VirtualPhone: View {
     @State private var editing = false
     @State private var query = ""
     @State private var a = "0"
+    @State private var expression = ""
+    @AppStorage("virtual.contact") private var contact = ""
+    @AppStorage("virtual.messages") private var chatLog = ""
+    @State private var chatDraft = ""
+    @AppStorage("virtual.gallery.count") private var photoCount = 0
     @State private var stored: Double?
     @State private var op = "+"
     @State private var reset = true
@@ -226,9 +241,9 @@ struct VirtualPhone: View {
     @State private var drag: CGFloat = 0
     @State private var calendarDate = Date()
     @AppStorage("virtual.app.order.v2") private var order = ""
-    private let apps = ["Калькулятор","Заметки","Часы","Настройки","Календарь","Магазин","Музыка","Файлы"]
-    private let symbols = ["plus.forwardslash.minus","note.text","clock.fill","gearshape.fill","calendar","bag.fill","music.note","folder.fill"]
-    private let colors: [Color] = [.orange,.yellow,.black,.gray,.red,.blue,.pink,.cyan]
+    private let apps = ["Калькулятор","Заметки","Часы","Настройки","Календарь","Магазин","Музыка","Файлы","Контакты","Сообщения","Галерея","Погода"]
+    private let symbols = ["plus.forwardslash.minus","note.text","clock.fill","gearshape.fill","calendar","bag.fill","music.note","folder.fill","person.crop.circle.fill","message.fill","photo.fill","cloud.sun.fill"]
+    private let colors: [Color] = [.orange,.yellow,.black,.gray,.red,.blue,.pink,.cyan,.indigo,.green,.purple,.teal]
     var accent: Color { palette[phone.accent] }
     var ordered: [String] {
         let saved = order.split(separator: "|").map(String.init).filter { apps.contains($0) }
@@ -248,7 +263,7 @@ struct VirtualPhone: View {
                 RoundedRectangle(cornerRadius: 38).fill(Color(uiColor: finishes[phone.body]))
                 screen.padding(5)
             }.padding(.horizontal, 8).padding(.bottom, 5)
-        }.background(Color.black).preferredColorScheme(.dark)
+        }.background(Color.black).preferredColorScheme(.dark).tint(accent).environment(\.locale, Locale(identifier: "ru_RU"))
     }
     var screen: some View {
         GeometryReader { geo in
@@ -276,7 +291,7 @@ struct VirtualPhone: View {
                         navigationBar
                     }.background(.ultraThinMaterial).transition(.opacity.combined(with: .scale(scale: 0.98)))
                 }
-                if torch && overlay == nil && locked { Color.white.opacity(0.08).allowsHitTesting(false) }
+                if (torch || (phone.alwaysOn ?? false)) && overlay == nil && locked { Color.white.opacity(0.08).allowsHitTesting(false) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 33))
             .overlay(RoundedRectangle(cornerRadius: 33).strokeBorder(.black, lineWidth: 2).allowsHitTesting(false))
@@ -331,7 +346,7 @@ struct VirtualPhone: View {
                 else { Button { animate { overlay = "search" } } label: { Image(systemName: "magnifyingglass") } }
             }.padding(.horizontal, 19).padding(.top, 10)
             TabView(selection: $page) {
-                ForEach(0..<2) { p in
+                ForEach(0..<max(1, (ordered.count + 7)/8)) { p in
                     VStack(spacing: 16) {
                         if p == 0 {
                             HStack {
@@ -342,10 +357,10 @@ struct VirtualPhone: View {
                                 }
                                 Spacer()
                                 Image(systemName: "sun.max.fill").font(.largeTitle).foregroundStyle(.yellow)
-                            }.padding(15).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
+                            }.padding(15).modifier(VirtualGlass(enabled: phone.glass ?? true, radius: 22))
                         }
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 18) {
-                            ForEach(Array(ordered.dropFirst(p*4).prefix(4)), id: \.self) { app in
+                            ForEach(Array(ordered.dropFirst(p*8).prefix(8)), id: \.self) { app in
                                 appIcon(app)
                             }
                         }
@@ -364,7 +379,7 @@ struct VirtualPhone: View {
                 ForEach(["Заметки","Музыка","Магазин","Настройки"], id: \.self) { app in
                     Button { open(app) } label: { iconGraphic(app, size: 46) }.buttonStyle(.plain)
                 }
-            }.frame(maxWidth: .infinity).padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 25)).padding(.horizontal, 12)
+            }.frame(maxWidth: .infinity).padding(12).modifier(VirtualGlass(enabled: phone.glass ?? true, radius: 25)).padding(.horizontal, 12)
         }.padding(.bottom, 5)
     }
     func iconGraphic(_ app: String, size: CGFloat) -> some View {
@@ -530,12 +545,41 @@ struct VirtualPhone: View {
                 }.padding(17) }.tint(accent)
             } else if app == "Калькулятор" {
                 Spacer()
+                Text(expression.isEmpty ? " " : expression).font(.title3.monospacedDigit()).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal)
                 Text(a).font(.system(size: 46, weight: .light)).lineLimit(1).minimumScaleFactor(0.4).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
-                    ForEach(["7","8","9","÷","4","5","6","×","1","2","3","−","C","0","=","+"], id: \.self) { key in
+                    ForEach(["C","±","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","⌫","0",".","="], id: \.self) { key in
                         Button { calc(key) } label: { Text(key).font(.title2).frame(maxWidth: .infinity).padding(.vertical, 13).background(["+","−","×","÷","="].contains(key) ? accent.opacity(0.8) : .white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14)) }.buttonStyle(.plain)
                     }
                 }.padding(12)
+            } else if app == "Контакты" {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Мой контакт").font(.title2.bold())
+                    TextField("Имя контакта", text: $contact).padding(13).studioGlass(16)
+                    Text(contact.isEmpty ? "Добавьте имя" : contact).font(.headline)
+                    Button("Очистить") { contact = "" }
+                }.padding(16); Spacer()
+            } else if app == "Сообщения" {
+                ScrollView { VStack(alignment: .trailing, spacing: 8) {
+                    ForEach(Array(chatLog.split(separator: "\n").enumerated()), id: \.offset) { _, line in
+                        Text(String(line)).padding(12).background(accent.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }.frame(maxWidth: .infinity, alignment: .trailing).padding() }
+                HStack { TextField("Локальная заметка в чате", text: $chatDraft); Button { if !chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { chatLog += chatDraft + "\n"; chatDraft = "" } } label: { Image(systemName: "arrow.up.circle.fill").font(.title) } }.padding(12).studioGlass(20).padding(10)
+                Text("Сообщения сохраняются только в симуляторе").font(.caption2).foregroundStyle(.secondary)
+            } else if app == "Галерея" {
+                ScrollView { LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3)) {
+                    ForEach(0..<photoCount, id: \.self) { i in RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: wallpapers[i % wallpapers.count], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(height: 75) }
+                }.padding() }
+                Button("Создать виртуальный снимок") { photoCount = min(60, photoCount + 1) }.buttonStyle(.borderedProminent)
+                Button("Очистить галерею") { photoCount = 0 }.font(.caption)
+            } else if app == "Погода" {
+                Spacer()
+                Image(systemName: "cloud.sun.fill").font(.system(size: 65)).foregroundStyle(.yellow)
+                Text("21°").font(.system(size: 62, weight: .thin))
+                Text("Виртуальный прогноз").font(.headline)
+                Text("Игровые данные · не реальная погода").font(.caption).foregroundStyle(.secondary)
+                Spacer()
             } else if app == "Календарь" {
                 DatePicker("Дата", selection: $calendarDate, displayedComponents: .date).datePickerStyle(.graphical).tint(accent).padding(12); Spacer()
             } else if app == "Магазин" {
@@ -548,7 +592,7 @@ struct VirtualPhone: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     func animate(_ action: () -> Void) { withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) { action() } }
-    func unlock() { animate { locked = false; overlay = nil } }
+    func unlock() { if phone.haptics ?? true { UISelectionFeedbackGenerator().selectionChanged() }; animate { locked = false; overlay = nil } }
     func goHome() { animate { active = nil; overlay = nil; editing = false } }
     func open(_ app: String) { animate { locked = false; overlay = nil; editing = false; active = app; recent.removeAll { $0 == app }; recent.insert(app, at: 0) } }
     func close(_ app: String) { animate { recent.removeAll { $0 == app }; if active == app { active = nil }; if recent.isEmpty { overlay = nil } } }
@@ -559,12 +603,17 @@ struct VirtualPhone: View {
         animate { active = recent[next]; overlay = nil }
     }
     func calc(_ key: String) {
-        if key == "C" { a = "0"; stored = nil; reset = true; return }
-        if ["+","−","×","÷"].contains(key) { stored = Double(a); op = key; reset = true; return }
+        if key == "C" { a = "0"; stored = nil; reset = true; expression = ""; return }
+        if key == "⌫" { a = String(a.dropLast()); if a.isEmpty || a == "-" { a = "0" }; return }
+        if key == "±" { if let v = Double(a) { a = String(-v) }; return }
+        if key == "%" { if let v = Double(a) { a = String(v/100) }; return }
+        if key == "." { if reset { a = "0."; reset = false } else if !a.contains(".") { a += "." }; return }
+        if ["+","−","×","÷"].contains(key) { stored = Double(a); op = key; expression = a + " " + key; reset = true; return }
         if key == "=" {
             guard let x = stored, let y = Double(a) else { return }
+            expression += " " + a + " ="
             if op == "÷" && y == 0 { a = "Ошибка" }
-            else { let z = op == "+" ? x+y : op == "−" ? x-y : op == "×" ? x*y : x/y; a = z.formatted(.number.precision(.fractionLength(0...6)).grouping(.never)) }
+            else { let z = op == "+" ? x+y : op == "−" ? x-y : op == "×" ? x*y : x/y; a = z.formatted(.number.locale(Locale(identifier: "en_US_POSIX")).precision(.fractionLength(0...6)).grouping(.never)) }
             stored = nil; reset = true; return
         }
         a = reset || a == "0" ? key : String((a+key).prefix(12)); reset = false
