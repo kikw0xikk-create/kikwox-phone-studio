@@ -42,6 +42,7 @@ struct Studio: View {
     var cost: Int { 90 + save.phone.ram * 7 + save.phone.storage / 4 + save.phone.battery / 100 + save.phone.cameras * 25 + (save.phone.chip == "K3" ? 100 : save.phone.chip == "K2" ? 50 : 0) }
     var body: some View {
         VStack(spacing: 0) {
+            if tab != 2 {
             HStack {
                 VStack(alignment: .leading) {
                     Text("KIKWOX / STUDIO").font(.caption.bold()).tracking(3).foregroundStyle(color)
@@ -50,12 +51,14 @@ struct Studio: View {
                 Spacer()
                 Text("$" + save.cash.formatted()).font(.caption.monospacedDigit()).foregroundStyle(.green)
             }.padding()
+            }
             Group {
                 if tab == 0 { hardware }
                 else if tab == 1 { editor }
-                else if tab == 2 { VirtualPhone(phone: $save.phone).padding() }
+                else if tab == 2 { VirtualPhone(phone: $save.phone, exit: { tab = 1 }) }
                 else { company }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if tab != 2 {
             HStack {
                 ForEach(0..<4) { i in
                     Button { withAnimation(.easeInOut(duration: 0.2)) { tab = i } } label: {
@@ -66,6 +69,7 @@ struct Studio: View {
                     }.buttonStyle(.plain)
                 }
             }.padding(.vertical, 12).background(.ultraThinMaterial)
+            }
         }.background(Color(red: 0.045, green: 0.06, blue: 0.09))
         .onChange(of: save.phone) { _,_ in persist() }
         .onChange(of: save.cash) { _,_ in persist() }
@@ -198,52 +202,352 @@ struct PhoneScene: UIViewRepresentable {
 }
 struct VirtualPhone: View {
     @Binding var phone: Phone
-    @State private var active: String? = nil
+    var exit: () -> Void
+    @State private var active: String?
     @State private var locked = true
+    @State private var overlay: String?
+    @State private var page = 0
+    @State private var recent: [String] = []
+    @State private var editing = false
+    @State private var query = ""
     @State private var a = "0"
-    @State private var stored: Double? = nil
+    @State private var stored: Double?
     @State private var op = "+"
     @State private var reset = true
+    @State private var wifi = true
+    @State private var bluetooth = true
+    @State private var airplane = false
+    @State private var silent = false
+    @State private var torch = false
+    @State private var brightness = 0.85
+    @State private var volume = 0.6
+    @State private var timerStart: Date?
+    @State private var notifications = ["Добро пожаловать в вашу ОС"]
+    @State private var drag: CGFloat = 0
+    @State private var searchFocus = false
+    @AppStorage("virtual.app.order.v2") private var order = ""
+    private let apps = ["Калькулятор","Заметки","Часы","Настройки","Календарь","Магазин","Музыка","Файлы"]
+    private let symbols = ["plus.forwardslash.minus","note.text","clock.fill","gearshape.fill","calendar","bag.fill","music.note","folder.fill"]
+    private let colors: [Color] = [.orange,.yellow,.black,.gray,.red,.blue,.pink,.cyan]
     var accent: Color { palette[phone.accent] }
+    var ordered: [String] {
+        let saved = order.split(separator: "|").map(String.init).filter { apps.contains($0) }
+        return saved + apps.filter { !saved.contains($0) }
+    }
     var body: some View {
+        VStack(spacing: 5) {
+            HStack {
+                Button(action: exit) { Label("Студия", systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+                Spacer()
+                Text(phone.brand + " " + phone.model).font(.caption).lineLimit(1)
+                Spacer()
+                Button { animate { locked.toggle(); overlay = nil; active = nil } } label: { Image(systemName: "power").font(.title3).padding(5) }.accessibilityLabel("Блокировка телефона")
+                Button { animate { overlay = overlay == "help" ? nil : "help" } } label: { Image(systemName: "questionmark.circle").font(.title3).padding(5) }
+            }.foregroundStyle(accent).padding(.horizontal, 15).padding(.top, 4)
+            ZStack {
+                RoundedRectangle(cornerRadius: 38).fill(Color(uiColor: finishes[phone.body]))
+                screen.padding(5)
+            }.padding(.horizontal, 8).padding(.bottom, 5)
+        }.background(Color.black).preferredColorScheme(.dark)
+    }
+    var screen: some View {
+        GeometryReader { geo in
+            ZStack {
+                LinearGradient(colors: wallpapers[phone.wallpaper], startPoint: .topLeading, endPoint: .bottomTrailing)
+                if active != nil && !locked { Color(red: 0.06, green: 0.07, blue: 0.10) }
+                VStack(spacing: 0) {
+                    statusBar
+                    ZStack {
+                        if locked { lockScreen }
+                        else if let app = active { appScreen(app).transition(.scale(scale: 0.93).combined(with: .opacity)) }
+                        else { home.transition(.opacity) }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    navigationBar
+                }
+                if brightness < 0.95 { Color.black.opacity((1-brightness)*0.45).allowsHitTesting(false) }
+                if let panel = overlay {
+                    VStack(spacing: 0) {
+                        if panel == "control" { controlCenter }
+                        else if panel == "notifications" { notificationCenter }
+                        else if panel == "switcher" { switcher }
+                        else if panel == "search" { searchPanel }
+                        else { help }
+                        Spacer(minLength: 0)
+                        navigationBar
+                    }.background(.ultraThinMaterial).transition(.opacity.combined(with: .scale(scale: 0.98)))
+                }
+                if torch && overlay == nil && locked { Color.white.opacity(0.08).allowsHitTesting(false) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 33))
+            .overlay(RoundedRectangle(cornerRadius: 33).strokeBorder(.black, lineWidth: 2).allowsHitTesting(false))
+            .overlay(alignment: .top) { Capsule().fill(.black).frame(width: 92, height: 23).padding(.top, 8).allowsHitTesting(false) }
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { v in
+                if overlay == nil && !locked && active != nil && v.startLocation.x < 22 && v.translation.width > 70 && abs(v.translation.height) < 70 { goHome() }
+            })
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+    var statusBar: some View {
+        HStack(spacing: 0) {
+            HStack { Text(Date(), style: .time).font(.system(size: 13, weight: .semibold)); Spacer() }
+                .frame(maxWidth: .infinity).contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height > 22 { animate { overlay = "notifications" } } })
+                .onTapGesture { animate { overlay = "notifications" } }
+            Color.clear.frame(width: 96)
+            HStack(spacing: 4) {
+                Spacer(minLength: 0)
+                Image(systemName: airplane ? "airplane" : "cellularbars")
+                if wifi && !airplane { Image(systemName: "wifi") }
+                Image(systemName: "battery.100")
+            }.font(.system(size: 12, weight: .semibold)).frame(maxWidth: .infinity).contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height > 22 { animate { overlay = "control" } } })
+                .onTapGesture { animate { overlay = "control" } }
+        }.padding(.horizontal, 17).frame(height: 44)
+    }
+    var lockScreen: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "lock.fill").padding(.top, 8)
+            Text(Date(), style: .date).font(.subheadline.weight(.medium))
+            Text(Date(), style: .time).font(.system(size: 67, weight: .thin)).minimumScaleFactor(0.5).lineLimit(1)
+            Text(phone.os).font(.caption).opacity(0.7)
+            Spacer()
+            if let n = notifications.last { HStack { Image(systemName: "bell.badge"); Text(n).font(.caption); Spacer() }.padding(13).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)) }
+            Spacer()
+            HStack {
+                Button { torch.toggle() } label: { Image(systemName: torch ? "flashlight.on.fill" : "flashlight.off.fill").frame(width: 48, height: 48).background(.ultraThinMaterial, in: Circle()) }
+                Spacer()
+                Button { unlock() } label: { Image(systemName: "lock.open").frame(width: 48, height: 48).background(.ultraThinMaterial, in: Circle()) }
+            }
+            Text("Смахните вверх").font(.caption).foregroundStyle(.white.opacity(0.85))
+        }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 20).onEnded { v in if v.translation.height < -45 { unlock() } })
+    }
+    var home: some View {
         VStack(spacing: 12) {
-            HStack { Text(phone.os).font(.caption.bold()); Spacer(); Image(systemName: "wifi"); Image(systemName: "battery.100") }.font(.caption)
-            if locked {
+            HStack {
+                Text(phone.os).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                 Spacer()
-                Text(Date(), style: .time).font(.system(size: 60, weight: .thin))
-                Text(Date(), style: .date).font(.headline)
-                Spacer()
-                Button("Разблокировать") { withAnimation { locked = false } }.buttonStyle(.borderedProminent).tint(accent)
-            } else if let app = active {
-                HStack { Button { active = nil } label: { Image(systemName: "chevron.left") }; Spacer(); Text(app).font(.headline); Spacer() }
-                if app == "Заметки" { TextEditor(text: $phone.note).scrollContentBackground(.hidden).padding(8).background(.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 14)) }
-                else if app == "Часы" { Spacer(); TimelineView(.periodic(from: .now, by: 1)) { context in Text(context.date.formatted(date: .omitted, time: .standard)).font(.largeTitle.monospacedDigit()) }; Spacer() }
-                else if app == "Настройки" {
-                    VStack(alignment: .leading, spacing: 18) { Text(phone.brand + " " + phone.model).font(.title2.bold()); Text(phone.os); Text("RAM: \(phone.ram) ГБ"); Text("Память: \(phone.storage) ГБ"); Text("Батарея: \(phone.battery) мА·ч"); Toggle("Круглые иконки", isOn: $phone.round) }.padding()
-                    Spacer()
-                } else {
-                    Spacer()
-                    Text(a).font(.system(size: 40)).lineLimit(1).minimumScaleFactor(0.4).frame(maxWidth: .infinity, alignment: .trailing)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 7) {
-                        ForEach(["7","8","9","÷","4","5","6","×","1","2","3","−","C","0","=","+"], id: \.self) { key in
-                            Button { calc(key) } label: { Text(key).font(.title2).frame(maxWidth: .infinity).padding(.vertical, 10).background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 13)) }.buttonStyle(.plain)
+                if editing { Button("Готово") { animate { editing = false } }.font(.caption.bold()) }
+                else { Button { animate { overlay = "search" } } label: { Image(systemName: "magnifyingglass") } }
+            }.padding(.horizontal, 19).padding(.top, 10)
+            TabView(selection: $page) {
+                ForEach(0..<2) { p in
+                    VStack(spacing: 16) {
+                        if p == 0 {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(Date(), style: .date).font(.caption)
+                                    Text(Date(), style: .time).font(.system(size: 36, weight: .semibold))
+                                    Text("Ваш день").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "sun.max.fill").font(.largeTitle).foregroundStyle(.yellow)
+                            }.padding(15).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
+                        }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 18) {
+                            ForEach(Array(ordered.dropFirst(p*4).prefix(4)), id: \.self) { app in
+                                appIcon(app)
+                            }
+                        }
+                        if editing {
+                            Text("Удерживай иконку для перемещения").font(.caption2).multilineTextAlignment(.center)
+                        }
+                        Spacer(minLength: 0)
+                    }.padding(.horizontal, 14).padding(.top, 5).tag(p)
+                }
+            }.tabViewStyle(.page(indexDisplayMode: .never))
+                .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
+                    if v.translation.height > 55 && abs(v.translation.width) < 45 && !editing { animate { overlay = "search" } }
+                })
+            HStack(spacing: 6) { ForEach(0..<2) { p in Circle().fill(.white.opacity(page == p ? 1 : 0.35)).frame(width: 6, height: 6).onTapGesture { animate { page = p } } } }
+            HStack(spacing: 12) {
+                ForEach(["Заметки","Музыка","Магазин","Настройки"], id: \.self) { app in
+                    Button { open(app) } label: { iconGraphic(app, size: 46) }.buttonStyle(.plain)
+                }
+            }.frame(maxWidth: .infinity).padding(12).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 25)).padding(.horizontal, 12)
+        }.padding(.bottom, 5)
+    }
+    func iconGraphic(_ app: String, size: CGFloat) -> some View {
+        let i = apps.firstIndex(of: app) ?? 0
+        return Image(systemName: symbols[i]).font(.system(size: size * 0.43, weight: .medium)).frame(width: size, height: size)
+            .background(colors[i].gradient, in: RoundedRectangle(cornerRadius: phone.round ? size*0.29 : 6))
+            .foregroundStyle(.white).shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+    }
+    func appIcon(_ app: String) -> some View {
+        VStack(spacing: 5) {
+            iconGraphic(app, size: 51)
+            Text(app).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.75)
+        }.frame(maxWidth: .infinity).contentShape(Rectangle())
+            .onTapGesture { if !editing { open(app) } }
+            .onLongPressGesture(minimumDuration: 0.4) { animate { editing = true } }
+            .contextMenu {
+                Button { move(app, -1) } label: { Label("Переместить назад", systemImage: "arrow.left") }
+                Button { move(app, 1) } label: { Label("Переместить вперёд", systemImage: "arrow.right") }
+                Button { open(app) } label: { Label("Открыть", systemImage: "arrow.up.forward.app") }
+            }
+    }
+    func move(_ app: String, _ amount: Int) {
+        var list = ordered
+        guard let i = list.firstIndex(of: app), list.indices.contains(i+amount) else { return }
+        list.swapAt(i, i+amount); animate { order = list.joined(separator: "|") }
+    }
+    var navigationBar: some View {
+        VStack {
+            Capsule().fill(.white.opacity(0.9)).frame(width: 110, height: 5).offset(y: drag)
+        }.frame(maxWidth: .infinity).frame(height: 33).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 10).onChanged { v in drag = max(-8, min(5,v.translation.height/12)) }.onEnded { v in
+                drag = 0
+                let x = v.translation.width, y = v.translation.height
+                if abs(x) > 40 && abs(x) > abs(y) { cycle(x > 0 ? -1 : 1); return }
+                if y < -25 {
+                    if overlay != nil { animate { overlay = nil } }
+                    else if locked { unlock() }
+                    else if abs(v.predictedEndTranslation.height - y) < 65 && y < -75 && !recent.isEmpty { animate { overlay = "switcher" } }
+                    else { goHome() }
+                }
+            })
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in if !locked && !recent.isEmpty { animate { overlay = "switcher" } } })
+            .onTapGesture { if overlay != nil { animate { overlay = nil } } else if locked { unlock() } else { goHome() } }
+            .accessibilityLabel("Домой; удерживать для недавних приложений")
+    }
+    var controlCenter: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            panelHeader("Пункт управления")
+            LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 10) {
+                toggleTile("Wi-Fi", "wifi", wifi) { wifi.toggle(); if wifi { airplane = false } }
+                toggleTile("Bluetooth", "antenna.radiowaves.left.and.right", bluetooth) { bluetooth.toggle() }
+                toggleTile("Авиарежим", "airplane", airplane) { airplane.toggle(); if airplane { wifi = false; bluetooth = false } }
+                toggleTile("Без звука", "bell.slash.fill", silent) { silent.toggle() }
+            }
+            VStack(alignment: .leading) {
+                Label("Яркость", systemImage: "sun.max.fill").font(.caption)
+                Slider(value: $brightness, in: 0.15...1).tint(.yellow)
+                Label("Громкость", systemImage: "speaker.wave.2.fill").font(.caption)
+                Slider(value: $volume).tint(accent)
+            }.padding(15).background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 22))
+            HStack(spacing: 10) {
+                toggleTile("Фонарик", "flashlight.on.fill", torch) { torch.toggle() }
+                toggleTile("Блокировка", "lock.fill", locked) { animate { locked = true; active = nil; overlay = nil } }
+            }
+            Text("Элементы управления действуют только внутри виртуальной ОС").font(.caption2).foregroundStyle(.secondary)
+        }.padding(16).padding(.top, 26)
+    }
+    func toggleTile(_ title: String, _ symbol: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 9) {
+                Image(systemName: symbol).font(.title2)
+                Text(title).font(.caption.bold())
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(14).foregroundStyle(on ? Color.black : Color.white)
+                .background(on ? accent : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 19))
+        }.buttonStyle(.plain)
+    }
+    func panelHeader(_ title: String) -> some View {
+        HStack { Text(title).font(.title2.bold()); Spacer(); Button { animate { overlay = nil } } label: { Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary) } }
+    }
+    var notificationCenter: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            panelHeader("Уведомления")
+            Text(Date(), style: .time).font(.system(size: 55, weight: .thin))
+            if notifications.isEmpty { Text("Нет новых уведомлений").foregroundStyle(.secondary).padding(.vertical, 20) }
+            ForEach(Array(notifications.enumerated()), id: \.offset) { i, n in
+                HStack { Image(systemName: "bell.fill"); Text(n).font(.subheadline); Spacer(); Button { if notifications.indices.contains(i) { notifications.remove(at: i) } } label: { Image(systemName: "xmark") } }
+                    .padding(14).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+            }
+            Button("Очистить все") { notifications.removeAll() }.font(.caption)
+        }.padding(16).padding(.top, 26)
+    }
+    var searchPanel: some View {
+        VStack(spacing: 14) {
+            panelHeader("Поиск")
+            TextField("Название приложения", text: $query).padding(13).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+            ForEach(apps.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }, id: \.self) { app in
+                Button { open(app); query = "" } label: { HStack { iconGraphic(app, size: 35); Text(app); Spacer(); Image(systemName: "chevron.right") } }.buttonStyle(.plain)
+            }
+        }.padding(16).padding(.top, 26)
+    }
+    var switcher: some View {
+        VStack(spacing: 18) {
+            panelHeader("Недавние приложения")
+            if recent.isEmpty { Text("Нет открытых приложений").foregroundStyle(.secondary) }
+            else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(recent, id: \.self) { app in
+                            VStack(spacing: 15) {
+                                HStack { iconGraphic(app, size: 30); Text(app).font(.caption.bold()); Spacer(); Button { close(app) } label: { Image(systemName: "xmark.circle.fill") } }
+                                Spacer()
+                                Image(systemName: symbols[apps.firstIndex(of: app) ?? 0]).font(.system(size: 60)).foregroundStyle(accent)
+                                Text(app).font(.headline)
+                                Spacer()
+                                Text("Свайп вверх — закрыть").font(.caption2).foregroundStyle(.secondary)
+                            }.padding(14).frame(width: 205, height: 290).background(Color(red: 0.10, green: 0.12, blue: 0.17), in: RoundedRectangle(cornerRadius: 25))
+                                .onTapGesture { open(app) }
+                                .gesture(DragGesture(minimumDistance: 25).onEnded { v in if v.translation.height < -55 { close(app) } })
                         }
                     }
                 }
-            } else {
-                Text("Приложения").font(.title2.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.top)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2), spacing: 22) {
-                    ForEach(Array(zip(["Калькулятор","Заметки","Часы","Настройки"], ["plus.forwardslash.minus","note.text","clock","gearshape"])), id: \.0) { item in
-                        Button { withAnimation { active = item.0 } } label: {
-                            VStack { Image(systemName: item.1).font(.title).frame(width: 58, height: 58).background(accent.gradient, in: RoundedRectangle(cornerRadius: phone.round ? 19 : 5)); Text(item.0).font(.caption) }
-                        }.buttonStyle(.plain)
+            }
+        }.padding(16).padding(.top, 26)
+    }
+    var help: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            panelHeader("Жесты")
+            ForEach(["Вверх на экране блокировки — разблокировать","Вверх от нижней полосы — домой","Медленный длинный свайп вверх или удержание полосы — недавние","Влево / вправо по полосе — переключение приложений","Сверху справа вниз — пункт управления","Сверху слева вниз — уведомления","Вниз на рабочем столе — поиск","Влево / вправо по рабочему столу — страницы","От левого края вправо — назад","Удержание иконки — меню перемещения"], id: \.self) { Text($0).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading) }
+        }.padding(16).padding(.top, 26)
+    }
+    func appScreen(_ app: String) -> some View {
+        VStack(spacing: 10) {
+            HStack { Button { goHome() } label: { Image(systemName: "chevron.left").padding(5) }; Spacer(); Text(app).font(.headline); Spacer(); iconGraphic(app, size: 25) }.padding(.horizontal, 13).padding(.vertical, 8)
+            if app == "Заметки" { TextEditor(text: $phone.note).scrollContentBackground(.hidden).padding(10).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 17)).padding(12) }
+            else if app == "Часы" {
+                Spacer()
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    VStack(spacing: 18) {
+                        Text(context.date.formatted(date: .omitted, time: .standard)).font(.largeTitle.monospacedDigit())
+                        Text(timerStart.map { String(format: "%02d:%02d", max(0, Int(context.date.timeIntervalSince($0)))/60, max(0, Int(context.date.timeIntervalSince($0)))%60) } ?? "00:00").font(.largeTitle.monospacedDigit())
+                        Button(timerStart == nil ? "Старт секундомера" : "Сброс") { timerStart = timerStart == nil ? .now : nil }.buttonStyle(.borderedProminent).tint(accent)
                     }
                 }
                 Spacer()
-                Button { locked = true } label: { Image(systemName: "lock.fill").padding() }
+            } else if app == "Настройки" {
+                ScrollView { VStack(alignment: .leading, spacing: 17) {
+                    Text(phone.brand + " " + phone.model).font(.title.bold())
+                    Text(phone.os).foregroundStyle(accent)
+                    Text("RAM: \(phone.ram) ГБ"); Text("Память: \(phone.storage) ГБ"); Text("Батарея: \(phone.battery) мА·ч")
+                    Toggle("Wi-Fi", isOn: $wifi); Toggle("Bluetooth", isOn: $bluetooth); Toggle("Круглые иконки", isOn: $phone.round)
+                    Text("Обои").font(.headline)
+                    HStack { ForEach(0..<wallpapers.count) { i in Button { phone.wallpaper = i } label: { RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: wallpapers[i], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(height: 65) }.buttonStyle(.plain) } }
+                    Button("Заблокировать") { animate { locked = true; active = nil } }
+                }.padding(17) }.tint(accent)
+            } else if app == "Калькулятор" {
+                Spacer()
+                Text(a).font(.system(size: 46, weight: .light)).lineLimit(1).minimumScaleFactor(0.4).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
+                    ForEach(["7","8","9","÷","4","5","6","×","1","2","3","−","C","0","=","+"], id: \.self) { key in
+                        Button { calc(key) } label: { Text(key).font(.title2).frame(maxWidth: .infinity).padding(.vertical, 13).background(["+","−","×","÷","="].contains(key) ? accent.opacity(0.8) : .white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14)) }.buttonStyle(.plain)
+                    }
+                }.padding(12)
+            } else if app == "Календарь" {
+                DatePicker("Дата", selection: .constant(Date()), displayedComponents: .date).datePickerStyle(.graphical).tint(accent).padding(12); Spacer()
+            } else if app == "Магазин" {
+                ScrollView { VStack(alignment: .leading, spacing: 16) { Text("Каталог системы").font(.title2.bold()); ForEach(apps.filter { $0 != "Магазин" }, id: \.self) { name in HStack { iconGraphic(name, size: 40); Text(name); Spacer(); Button("Открыть") { open(name) }.font(.caption) } } }.padding(15) }
+            } else if app == "Файлы" {
+                VStack(alignment: .leading, spacing: 12) { Label("Сведения об устройстве", systemImage: "doc.text"); Text("\(phone.brand) \(phone.model)\n\(phone.os)\n\(phone.storage) ГБ").font(.system(.body, design: .monospaced)); Divider(); Label("Заметка", systemImage: "doc"); Text(phone.note.isEmpty ? "Пусто" : phone.note) }.padding(18); Spacer()
+            } else {
+                Spacer(); Image(systemName: "music.note").font(.system(size: 65)).foregroundStyle(accent); Text("Медиатека пуста").font(.title3); Text("Виртуальный музыкальный раздел").font(.caption).foregroundStyle(.secondary); Spacer()
             }
-            Capsule().fill(.white).frame(width: 95,height: 4).padding(.top, 5).onTapGesture { active = nil }
-        }.padding(16).background(LinearGradient(colors: wallpapers[phone.wallpaper], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 36)).overlay(RoundedRectangle(cornerRadius: 36).stroke(.gray.opacity(0.65),lineWidth: 5)).padding(4)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    func animate(_ action: () -> Void) { withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) { action() } }
+    func unlock() { animate { locked = false; overlay = nil } }
+    func goHome() { animate { active = nil; overlay = nil; editing = false } }
+    func open(_ app: String) { animate { locked = false; overlay = nil; editing = false; active = app; recent.removeAll { $0 == app }; recent.insert(app, at: 0) } }
+    func close(_ app: String) { animate { recent.removeAll { $0 == app }; if active == app { active = nil }; if recent.isEmpty { overlay = nil } } }
+    func cycle(_ step: Int) {
+        guard !locked, !recent.isEmpty else { return }
+        let i = recent.firstIndex(of: active ?? "") ?? (step > 0 ? -1 : 0)
+        let next = (i + step + recent.count) % recent.count
+        animate { active = recent[next]; overlay = nil }
     }
     func calc(_ key: String) {
         if key == "C" { a = "0"; stored = nil; reset = true; return }
