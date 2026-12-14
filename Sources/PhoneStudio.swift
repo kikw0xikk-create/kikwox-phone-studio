@@ -224,7 +224,7 @@ struct VirtualPhone: View {
     @State private var timerStart: Date?
     @State private var notifications = ["Добро пожаловать в вашу ОС"]
     @State private var drag: CGFloat = 0
-    @State private var searchFocus = false
+    @State private var calendarDate = Date()
     @AppStorage("virtual.app.order.v2") private var order = ""
     private let apps = ["Калькулятор","Заметки","Часы","Настройки","Календарь","Магазин","Музыка","Файлы"]
     private let symbols = ["plus.forwardslash.minus","note.text","clock.fill","gearshape.fill","calendar","bag.fill","music.note","folder.fill"]
@@ -350,7 +350,7 @@ struct VirtualPhone: View {
                             }
                         }
                         if editing {
-                            Text("Удерживай иконку для перемещения").font(.caption2).multilineTextAlignment(.center)
+                            Text("Перетаскивай иконки или используй их меню").font(.caption2).multilineTextAlignment(.center)
                         }
                         Spacer(minLength: 0)
                     }.padding(.horizontal, 14).padding(.top, 5).tag(p)
@@ -380,6 +380,15 @@ struct VirtualPhone: View {
         }.frame(maxWidth: .infinity).contentShape(Rectangle())
             .onTapGesture { if !editing { open(app) } }
             .onLongPressGesture(minimumDuration: 0.4) { animate { editing = true } }
+            .draggable(app)
+            .dropDestination(for: String.self) { items, _ in
+                guard let first = items.first, first != app else { return false }
+                var list = ordered
+                guard let from = list.firstIndex(of: first), let to = list.firstIndex(of: app) else { return false }
+                list.swapAt(from, to)
+                animate { order = list.joined(separator: "|") }
+                return true
+            }
             .contextMenu {
                 Button { move(app, -1) } label: { Label("Переместить назад", systemImage: "arrow.left") }
                 Button { move(app, 1) } label: { Label("Переместить вперёд", systemImage: "arrow.right") }
@@ -442,7 +451,7 @@ struct VirtualPhone: View {
         }.buttonStyle(.plain)
     }
     func panelHeader(_ title: String) -> some View {
-        HStack { Text(title).font(.title2.bold()); Spacer(); Button { animate { overlay = nil } } label: { Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary) } }
+        HStack { Text(title).font(.title2.bold()); Spacer(); Button { animate { overlay = nil } } label: { Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary) } }.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 15).onEnded { v in if v.translation.height < -25 { animate { overlay = nil } } })
     }
     var notificationCenter: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -492,7 +501,7 @@ struct VirtualPhone: View {
     var help: some View {
         VStack(alignment: .leading, spacing: 13) {
             panelHeader("Жесты")
-            ForEach(["Вверх на экране блокировки — разблокировать","Вверх от нижней полосы — домой","Медленный длинный свайп вверх или удержание полосы — недавние","Влево / вправо по полосе — переключение приложений","Сверху справа вниз — пункт управления","Сверху слева вниз — уведомления","Вниз на рабочем столе — поиск","Влево / вправо по рабочему столу — страницы","От левого края вправо — назад","Удержание иконки — меню перемещения"], id: \.self) { Text($0).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading) }
+            ForEach(["Вверх на экране блокировки — разблокировать","Вверх от нижней полосы — домой","Медленный длинный свайп вверх или удержание полосы — недавние","Влево / вправо по полосе — переключение приложений","Сверху справа вниз — пункт управления","Сверху слева вниз — уведомления","Вниз на рабочем столе — поиск","Влево / вправо по рабочему столу — страницы","От левого края вправо — назад","Перетаскивание иконок — изменить порядок"], id: \.self) { Text($0).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading) }
         }.padding(16).padding(.top, 26)
     }
     func appScreen(_ app: String) -> some View {
@@ -528,7 +537,7 @@ struct VirtualPhone: View {
                     }
                 }.padding(12)
             } else if app == "Календарь" {
-                DatePicker("Дата", selection: .constant(Date()), displayedComponents: .date).datePickerStyle(.graphical).tint(accent).padding(12); Spacer()
+                DatePicker("Дата", selection: $calendarDate, displayedComponents: .date).datePickerStyle(.graphical).tint(accent).padding(12); Spacer()
             } else if app == "Магазин" {
                 ScrollView { VStack(alignment: .leading, spacing: 16) { Text("Каталог системы").font(.title2.bold()); ForEach(apps.filter { $0 != "Магазин" }, id: \.self) { name in HStack { iconGraphic(name, size: 40); Text(name); Spacer(); Button("Открыть") { open(name) }.font(.caption) } } }.padding(15) }
             } else if app == "Файлы" {
