@@ -42,6 +42,21 @@ struct Phone: Codable, Equatable, Identifiable {
     var dock: Bool? = nil
     var motion: Bool? = nil
     var batch: Int? = nil
+    var osStyle: String? = nil
+    var osVersion: String? = nil
+    var columns: Int? = nil
+    var iconStyle: String? = nil
+    var showLabels: Bool? = nil
+    var batteryPercent: Bool? = nil
+    var clockStyle: String? = nil
+    var navigationStyle: String? = nil
+    var appNames: [String:String]? = nil
+    var appSymbols: [String:String]? = nil
+    var hiddenApps: [String]? = nil
+    var dockApps: [String]? = nil
+    var lockMessage: String? = nil
+    var lockNotifications: Bool? = nil
+    var controlTiles: [String]? = nil
 }
 struct Save: Codable {
     var phone = Phone()
@@ -82,8 +97,8 @@ struct Studio: View {
             }
             Group {
                 if tab == 0 { CreationWizard(phone: $save.phone, cash: save.cash, cost: cost, test: { tab = 2 }, release: { tab = 3 }) }
-                else if tab == 1 { CreationWizard(phone: $save.phone, cash: save.cash, cost: cost, test: { tab = 2 }, release: { tab = 3 }, systemOnly: true) }
-                else if tab == 2 { VirtualPhone(phone: $save.phone, exit: { tab = 0 }) }
+                else if tab == 1 { OSDesigner(phone: $save.phone, launch: { tab = 2 }) }
+                else if tab == 2 { VirtualPhone(phone: $save.phone, exit: { tab = 1 }) }
                 else { company }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             if tab != 2 {
@@ -286,24 +301,31 @@ struct VirtualPhone: View {
     private let symbols = ["plus.forwardslash.minus","note.text","clock.fill","gearshape.fill","calendar","bag.fill","music.note","folder.fill","person.crop.circle.fill","message.fill","photo.fill","cloud.sun.fill"]
     private let colors: [Color] = [.orange,.yellow,.black,.gray,.red,.blue,.pink,.cyan,.indigo,.green,.purple,.teal]
     var accent: Color { palette[phone.accent] }
+    var android: Bool { phone.osStyle == "Android" }
+    var cols: Int { min(5,max(3,phone.columns ?? (android ? 5 : 4))) }
+    var perPage: Int { cols*3 }
+    var visibleApps: [String] { apps.filter { !(phone.hiddenApps ?? []).contains($0) } }
     var ordered: [String] {
-        let saved = order.split(separator: "|").map(String.init).filter { apps.contains($0) }
-        return saved + apps.filter { !saved.contains($0) }
+        let saved = order.split(separator: "|").map(String.init).filter { visibleApps.contains($0) }
+        return saved + visibleApps.filter { !saved.contains($0) }
     }
+    var pageCount: Int { max(1,(ordered.count+perPage-1)/perPage) }
+    func displayName(_ app:String) -> String { phone.appNames?[app] ?? app }
+    func appSymbol(_ app:String) -> String { phone.appSymbols?[app] ?? symbols[apps.firstIndex(of:app) ?? 0] }
     var body: some View {
         VStack(spacing: 5) {
             HStack {
                 Button(action: exit) { Label("Студия", systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
                 Spacer()
-                Text(phone.brand + " " + phone.model).font(.caption).lineLimit(1)
+                Text(phone.os + " " + (phone.osVersion ?? "1.0")).font(.caption).lineLimit(1)
                 Spacer()
                 Button { animate { locked.toggle(); overlay = nil; active = nil } } label: { Image(systemName: "power").font(.title3).padding(5) }.accessibilityLabel("Блокировка телефона")
                 Button { animate { overlay = overlay == "help" ? nil : "help" } } label: { Image(systemName: "questionmark.circle").font(.title3).padding(5) }
             }.foregroundStyle(accent).padding(.horizontal, 15).padding(.top, 4)
             ZStack {
-                RoundedRectangle(cornerRadius: 38).fill(Color(uiColor: finishes[phone.body]))
-                screen.padding(5)
-            }.padding(.horizontal, 8).padding(.bottom, 5)
+                RoundedRectangle(cornerRadius: 36).fill(.black)
+                screen.padding(2)
+            }.padding(.horizontal, 3).padding(.bottom, 2)
         }.background(Color.black).preferredColorScheme(.dark).tint(accent).environment(\.locale, Locale(identifier: "ru_RU"))
     }
     var screen: some View {
@@ -326,17 +348,17 @@ struct VirtualPhone: View {
                         if panel == "control" { controlCenter }
                         else if panel == "notifications" { notificationCenter }
                         else if panel == "switcher" { switcher }
-                        else if panel == "search" { searchPanel }
+                        else if panel == "search" || panel == "drawer" { searchPanel }
                         else { help }
                         Spacer(minLength: 0)
                         navigationBar
-                    }.background(.ultraThinMaterial).transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    }.background(android ? AnyShapeStyle(Color(red:0.11,green:0.13,blue:0.16)) : AnyShapeStyle(.ultraThinMaterial)).transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 if (torch || (phone.alwaysOn ?? false)) && overlay == nil && locked { Color.white.opacity(0.08).allowsHitTesting(false) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 33))
             .overlay(RoundedRectangle(cornerRadius: 33).strokeBorder(.black, lineWidth: 2).allowsHitTesting(false))
-            .overlay(alignment: .top) { Capsule().fill(.black).frame(width: 92, height: 23).padding(.top, 8).allowsHitTesting(false) }
+            .overlay(alignment: .top) { if !android && phone.cutout != "Без выреза" { Capsule().fill(.black).frame(width: 92, height: 23).padding(.top, 8).allowsHitTesting(false) } }
             .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { v in
                 if overlay == nil && !locked && active != nil && v.startLocation.x < 22 && v.translation.width > 70 && abs(v.translation.height) < 70 { goHome() }
             })
@@ -347,14 +369,14 @@ struct VirtualPhone: View {
         HStack(spacing: 0) {
             HStack { Text(Date(), style: .time).font(.system(size: 13, weight: .semibold)); Spacer() }
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height > 22 { animate { overlay = "notifications" } } })
-                .onTapGesture { animate { overlay = "notifications" } }
-            Color.clear.frame(width: 96)
+                .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height > 22 { animate { overlay = android ? "control" : "notifications" } } })
+                .onTapGesture { animate { overlay = android ? "control" : "notifications" } }
+            Color.clear.frame(width: android ? 14 : 96)
             HStack(spacing: 4) {
                 Spacer(minLength: 0)
                 Image(systemName: airplane ? "airplane" : "cellularbars")
                 if wifi && !airplane { Image(systemName: "wifi") }
-                Image(systemName: "battery.100")
+                if phone.batteryPercent ?? false { Text("100%").font(.system(size:10,weight:.semibold)) }; Image(systemName: "battery.100")
             }.font(.system(size: 12, weight: .semibold)).frame(maxWidth: .infinity).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height > 22 { animate { overlay = "control" } } })
                 .onTapGesture { animate { overlay = "control" } }
@@ -364,10 +386,10 @@ struct VirtualPhone: View {
         VStack(spacing: 10) {
             Image(systemName: "lock.fill").padding(.top, 8)
             Text(Date(), style: .date).font(.subheadline.weight(.medium))
-            Text(Date(), style: .time).font(.system(size: 67, weight: .thin)).minimumScaleFactor(0.5).lineLimit(1)
-            Text(phone.os).font(.caption).opacity(0.7)
+            Text(Date(), style: .time).font(.system(size: 67, weight: phone.clockStyle == "Жирные" ? .bold : .thin, design: phone.clockStyle == "Моно" ? .monospaced : .default)).minimumScaleFactor(0.5).lineLimit(1)
+            Text(phone.lockMessage ?? phone.os).font(.caption).opacity(0.7)
             Spacer()
-            if let n = notifications.last { HStack { Image(systemName: "bell.badge"); Text(n).font(.caption); Spacer() }.padding(13).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)) }
+            if (phone.lockNotifications ?? true), let n = notifications.last { HStack { Image(systemName: "bell.badge"); Text(n).font(.caption); Spacer() }.padding(13).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)) }
             Spacer()
             HStack {
                 Button { torch.toggle() } label: { Image(systemName: torch ? "flashlight.on.fill" : "flashlight.off.fill").frame(width: 48, height: 48).background(.ultraThinMaterial, in: Circle()) }
@@ -381,13 +403,13 @@ struct VirtualPhone: View {
     var home: some View {
         VStack(spacing: 12) {
             HStack {
-                Text(phone.os).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+                Text(editing ? "Редактирование" : "").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                 Spacer()
                 if editing { Button("Готово") { animate { editing = false } }.font(.caption.bold()) }
                 else { Button { animate { overlay = "search" } } label: { Image(systemName: "magnifyingglass") } }
             }.padding(.horizontal, 19).padding(.top, 10)
             TabView(selection: $page) {
-                ForEach(0..<max(1, (ordered.count + 7)/8)) { p in
+                ForEach(0..<pageCount) { p in
                     VStack(spacing: 16) {
                         if p == 0 && (phone.widgets ?? true) {
                             HStack {
@@ -400,8 +422,8 @@ struct VirtualPhone: View {
                                 Image(systemName: "sun.max.fill").font(.largeTitle).foregroundStyle(.yellow)
                             }.padding(15).modifier(VirtualGlass(enabled: phone.glass ?? true, radius: 22))
                         }
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 18) {
-                            ForEach(Array(ordered.dropFirst(p*8).prefix(8)), id: \.self) { app in
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 14) {
+                            ForEach(Array(ordered.dropFirst(p*perPage).prefix(perPage)), id: \.self) { app in
                                 appIcon(app)
                             }
                         }
@@ -413,28 +435,31 @@ struct VirtualPhone: View {
                 }
             }.tabViewStyle(.page(indexDisplayMode: .never))
                 .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
-                    if v.translation.height > 55 && abs(v.translation.width) < 45 && !editing { animate { overlay = "search" } }
+                    if abs(v.translation.width) < 45 && !editing { if v.translation.height > 55 { animate { overlay = android ? "control" : "search" } } else if android && v.translation.height < -55 { animate { overlay = "drawer" } } }
                 })
-            HStack(spacing: 6) { ForEach(0..<2) { p in Circle().fill(.white.opacity(page == p ? 1 : 0.35)).frame(width: 6, height: 6).onTapGesture { animate { page = p } } } }
+            HStack(spacing: 6) { ForEach(0..<pageCount) { p in Circle().fill(.white.opacity(page == p ? 1 : 0.35)).frame(width: 6, height: 6).onTapGesture { animate { page = p } } } }
             if phone.dock ?? true {
             HStack(spacing: 12) {
-                ForEach(["Заметки","Музыка","Магазин","Настройки"], id: \.self) { app in
+                ForEach(Array((phone.dockApps ?? ["Сообщения","Музыка","Магазин","Настройки"]).filter { visibleApps.contains($0) }.prefix(4)), id: \.self) { app in
                     Button { open(app) } label: { iconGraphic(app, size: 46) }.buttonStyle(.plain)
                 }
-            }.frame(maxWidth: .infinity).padding(12).modifier(VirtualGlass(enabled: phone.glass ?? true, radius: 25)).padding(.horizontal, 12)
+            }.frame(maxWidth: .infinity).padding(10).modifier(VirtualGlass(enabled: !android && (phone.glass ?? true), radius: 25)).padding(.horizontal, 12)
             }
         }.padding(.bottom, 5)
     }
     func iconGraphic(_ app: String, size: CGFloat) -> some View {
         let i = apps.firstIndex(of: app) ?? 0
-        return Image(systemName: symbols[i]).font(.system(size: size * 0.43, weight: .medium)).frame(width: size, height: size)
-            .background(colors[i].gradient, in: RoundedRectangle(cornerRadius: phone.round ? size*0.29 : 6))
-            .foregroundStyle(.white).shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+        let tint = phone.iconStyle == "Моно" ? accent : colors[i]
+        let radius: CGFloat = phone.iconStyle == "Круг" || (android && phone.iconStyle == nil) ? size/2 : phone.round ? size*0.23 : 6
+        return Image(systemName: appSymbol(app)).font(.system(size: size * 0.46, weight: .semibold)).frame(width: size, height: size)
+            .foregroundStyle(phone.iconStyle == "Моно" ? accent : Color.white)
+            .background(phone.iconStyle == "Моно" ? AnyShapeStyle(tint.opacity(0.17)) : AnyShapeStyle(tint.gradient), in: RoundedRectangle(cornerRadius:radius))
+            .shadow(color: .black.opacity(0.16), radius: 3, y: 2)
     }
     func appIcon(_ app: String) -> some View {
         VStack(spacing: 5) {
-            iconGraphic(app, size: 51)
-            Text(app).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.75)
+            iconGraphic(app, size: cols == 5 ? 43 : cols == 3 ? 61 : 54)
+            if phone.showLabels ?? true { Text(displayName(app)).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.65) }
         }.frame(maxWidth: .infinity).contentShape(Rectangle())
             .onTapGesture { if !editing { open(app) } }
             .onLongPressGesture(minimumDuration: 0.4) { animate { editing = true } }
@@ -459,6 +484,10 @@ struct VirtualPhone: View {
         list.swapAt(i, i+amount); animate { order = list.joined(separator: "|") }
     }
     var navigationBar: some View {
+        Group {
+        if phone.navigationStyle == "3 кнопки" || (android && phone.navigationStyle == nil) {
+            HStack { Button { if overlay != nil { animate { overlay = nil } } else { goHome() } } label: { Image(systemName:"chevron.left").frame(maxWidth:.infinity) }; Button { if locked { unlock() } else { goHome() } } label: { Image(systemName:"circle").frame(maxWidth:.infinity) }; Button { if !locked { animate { overlay = "switcher" } } } label: { Image(systemName:"square").frame(maxWidth:.infinity) } }.font(.system(size:17,weight:.medium)).frame(height:36)
+        } else {
         VStack {
             Capsule().fill(.white.opacity(0.9)).frame(width: 110, height: 5).offset(y: drag)
         }.frame(maxWidth: .infinity).frame(height: 33).contentShape(Rectangle())
@@ -476,15 +505,21 @@ struct VirtualPhone: View {
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in if !locked && !recent.isEmpty { animate { overlay = "switcher" } } })
             .onTapGesture { if overlay != nil { animate { overlay = nil } } else if locked { unlock() } else { goHome() } }
             .accessibilityLabel("Домой; удерживать для недавних приложений")
+        }
+        }
     }
     var controlCenter: some View {
         VStack(alignment: .leading, spacing: 14) {
-            panelHeader("Пункт управления")
+            panelHeader(android ? "Быстрые настройки" : "Пункт управления")
             LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 10) {
-                toggleTile("Wi-Fi", "wifi", wifi) { wifi.toggle(); if wifi { airplane = false } }
-                toggleTile("Bluetooth", "antenna.radiowaves.left.and.right", bluetooth) { bluetooth.toggle() }
-                toggleTile("Авиарежим", "airplane", airplane) { airplane.toggle(); if airplane { wifi = false; bluetooth = false } }
-                toggleTile("Без звука", "bell.slash.fill", silent) { silent.toggle() }
+                ForEach(phone.controlTiles ?? ["Wi-Fi","Bluetooth","Авиарежим","Без звука"], id: \.self) { tile in
+                    switch tile {
+                    case "Wi-Fi": toggleTile(tile,"wifi",wifi) { wifi.toggle(); if wifi { airplane = false } }
+                    case "Bluetooth": toggleTile(tile,"antenna.radiowaves.left.and.right",bluetooth) { bluetooth.toggle() }
+                    case "Авиарежим": toggleTile(tile,"airplane",airplane) { airplane.toggle(); if airplane { wifi=false; bluetooth=false } }
+                    default: toggleTile(tile,"bell.slash.fill",silent) { silent.toggle() }
+                    }
+                }
             }
             VStack(alignment: .leading) {
                 Label("Яркость", systemImage: "sun.max.fill").font(.caption)
@@ -496,7 +531,7 @@ struct VirtualPhone: View {
                 toggleTile("Фонарик", "flashlight.on.fill", torch) { torch.toggle() }
                 toggleTile("Блокировка", "lock.fill", locked) { animate { locked = true; active = nil; overlay = nil } }
             }
-            Text("Элементы управления действуют только внутри виртуальной ОС").font(.caption2).foregroundStyle(.secondary)
+            if android { if let n = notifications.last { Text(n).font(.caption).padding(10).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.09),in:RoundedRectangle(cornerRadius:15)) } }; Text("Только внутри виртуальной ОС").font(.caption2).foregroundStyle(.secondary)
         }.padding(16).padding(.top, 26)
     }
     func toggleTile(_ title: String, _ symbol: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
@@ -525,11 +560,11 @@ struct VirtualPhone: View {
     }
     var searchPanel: some View {
         VStack(spacing: 14) {
-            panelHeader("Поиск")
+            panelHeader(overlay == "drawer" ? "Все приложения" : "Поиск")
             TextField("Название приложения", text: $query).padding(13).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-            ForEach(apps.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }, id: \.self) { app in
-                Button { open(app); query = "" } label: { HStack { iconGraphic(app, size: 35); Text(app); Spacer(); Image(systemName: "chevron.right") } }.buttonStyle(.plain)
-            }
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:3),spacing:12) { ForEach(visibleApps.filter { query.isEmpty || displayName($0).localizedCaseInsensitiveContains(query) }, id: \.self) { app in
+                Button { open(app); query = "" } label: { VStack { iconGraphic(app,size:42); Text(displayName(app)).font(.caption).lineLimit(1) } }.buttonStyle(.plain)
+            } }
         }.padding(16).padding(.top, 26)
     }
     var switcher: some View {
@@ -564,7 +599,7 @@ struct VirtualPhone: View {
     }
     func appScreen(_ app: String) -> some View {
         VStack(spacing: 10) {
-            HStack { Button { goHome() } label: { Image(systemName: "chevron.left").padding(5) }; Spacer(); Text(app).font(.headline); Spacer(); iconGraphic(app, size: 25) }.padding(.horizontal, 13).padding(.vertical, 8)
+            HStack { Button { goHome() } label: { Image(systemName: "chevron.left").padding(5) }; Spacer(); Text(displayName(app)).font(.headline); Spacer(); iconGraphic(app, size: 25) }.padding(.horizontal, 13).padding(.vertical, 8)
             if app == "Заметки" { TextEditor(text: $phone.note).scrollContentBackground(.hidden).padding(10).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 17)).padding(12) }
             else if app == "Часы" {
                 Spacer()
