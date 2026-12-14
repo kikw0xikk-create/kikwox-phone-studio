@@ -18,31 +18,36 @@ struct OSDesigner: View {
     var android: Bool { phone.osStyle == "Android" }
     var body: some View {
         GeometryReader { geo in
-            VStack(spacing:8) {
-                HStack(spacing:3) {
-                    ForEach(0..<5) { i in Button { withAnimation(.easeInOut(duration:0.2)) { section=i; sub=0 } } label: {
-                        VStack(spacing:4) { Image(systemName:icons[i]).font(.system(size:17,weight:.semibold)); Text(names[i]).font(.system(size:10,weight:.medium)).lineLimit(1).minimumScaleFactor(0.65) }.foregroundStyle(section == i ? accent : .secondary).frame(maxWidth:.infinity).frame(height:43)
-                    }.buttonStyle(.plain) }
-                }.studioGlass(17)
+            VStack(spacing:12) {
+                preview.frame(height:min(265,max(115,geo.size.height*0.43))).clipped()
                 HStack {
-                    Text("Живой предпросмотр").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(pages[section][sub]).font(.headline)
                     Spacer()
-                    Button { previewLock.toggle() } label: { Image(systemName:previewLock ? "lock.fill" : "lock.open").font(.caption).padding(7).studioGlass(10) }.buttonStyle(.plain)
-                }
-                preview.frame(height:min(192,max(90,geo.size.height*0.31)))
-                HStack(spacing:7) { ForEach(0..<2) { i in Button { withAnimation(.easeInOut(duration:0.18)) { sub=i } } label: { Text(pages[section][i]).font(.subheadline.bold()).frame(maxWidth:.infinity).frame(height:35).background(sub == i ? accent.opacity(0.2) : .white.opacity(0.06),in:RoundedRectangle(cornerRadius:12)).foregroundStyle(sub == i ? accent : .secondary) }.buttonStyle(.plain) } }
-                VStack(alignment:.leading,spacing:9) {
+                    Menu {
+                        ForEach(0..<names.count,id:\.self) { i in
+                            Section(names[i]) {
+                                ForEach(0..<2,id:\.self) { j in
+                                    Button { withAnimation(.easeInOut(duration:0.18)) { section=i;sub=j;previewLock=i==2 && j==1 } } label: {
+                                        if section==i && sub==j { Label(pages[i][j],systemImage:"checkmark") }
+                                        else { Label(pages[i][j],systemImage:icons[i]) }
+                                    }
+                                }
+                            }
+                        }
+                    } label: { Label("Разделы",systemImage:"slider.horizontal.3").font(.subheadline.weight(.medium)).padding(.horizontal,12).padding(.vertical,9).studioGlass(15) }
+                }.padding(.horizontal,3)
+                VStack(alignment:.leading,spacing:10) {
                     controls
                     Spacer(minLength:0)
-                }.padding(12).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:19))
-                Button(action:launch) { HStack { Spacer(); Image(systemName:"play.fill"); Text("Запустить ОС").fontWeight(.semibold); Spacer() }.frame(height:44).background(accent,in:RoundedRectangle(cornerRadius:15)).foregroundStyle(.black) }.buttonStyle(.plain)
-            }.padding(.horizontal,13).padding(.vertical,4)
+                }.padding(13).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:19))
+                Button(action:launch) { HStack { Spacer(); Image(systemName:"play.fill"); Text("Запустить ОС").fontWeight(.semibold); Spacer() }.frame(height:45).background(Color(red:0.72,green:0.84,blue:1),in:RoundedRectangle(cornerRadius:16)).foregroundStyle(.black) }.buttonStyle(.plain)
+            }.padding(.horizontal,15).padding(.vertical,6)
         }
     }
     var preview: some View {
-        HStack(spacing:15) {
+        HStack(spacing:16) {
             GeometryReader { g in
-                let h = g.size.height
+                let h = min(g.size.height-10, g.size.width/0.55)
                 ZStack {
                     RoundedRectangle(cornerRadius:19).fill(.black)
                     VStack(spacing:5) {
@@ -50,33 +55,31 @@ struct OSDesigner: View {
                         if previewLock {
                             Spacer(); Text("9:41").font(.system(size:30,weight:phone.clockStyle == "Жирные" ? .bold : .light,design:phone.clockStyle == "Моно" ? .monospaced : .default)); Text(phone.lockMessage ?? phone.os).font(.system(size:8)).lineLimit(1); Spacer()
                         } else {
-                            if phone.widgets ?? true { HStack { Text("9:41").font(.system(size:16,weight:.semibold)); Spacer(); Image(systemName:"sun.max.fill").font(.caption).foregroundStyle(.yellow) }.padding(5).background(.white.opacity(0.17),in:RoundedRectangle(cornerRadius:7)) }
+                            if phone.widgets ?? false { HStack { Text("9:41").font(.system(size:16,weight:.semibold)); Spacer(); Image(systemName:"sun.max.fill").font(.caption).foregroundStyle(.yellow) }.padding(5).background(.white.opacity(0.17),in:RoundedRectangle(cornerRadius:7)) }
                             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:3),count:min(5,max(3,phone.columns ?? (android ? 5:4)))),spacing:5) {
-                                ForEach(Array(apps.filter { !(phone.hiddenApps ?? []).contains($0) }.prefix(8)),id:\.self) { name in miniIcon(name) }
+                                ForEach(Array(apps.filter { name in !(phone.hiddenApps ?? []).contains(name) && (!(phone.dock ?? true) || !(phone.dockApps ?? ["Телефон","Safari","Сообщения","Музыка"]).contains(name)) && (!VirtualCatalog.downloads.contains(name) || (phone.installedApps ?? []).contains(name)) }.prefix(8)),id:\.self) { name in miniIcon(name) }
                             }
                             Spacer(minLength:0)
                             if phone.dock ?? true { HStack { ForEach(Array((phone.dockApps ?? ["Телефон","Safari","Сообщения","Музыка"]).filter { !(phone.hiddenApps ?? []).contains($0) }.prefix(4)),id:\.self) { miniIcon($0) } }.padding(4).background(.white.opacity(0.18),in:RoundedRectangle(cornerRadius:8)) }
                         }
                         Capsule().fill(.white).frame(width:32,height:2)
-                    }.padding(7).frame(maxWidth:.infinity,maxHeight:.infinity).background(LinearGradient(colors:wallpapers[phone.wallpaper],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16)).padding(3)
-                }.frame(width:h*0.58,height:h).frame(maxWidth:.infinity)
-            }.frame(maxWidth:120)
+                    }.padding(7).frame(maxWidth:.infinity,maxHeight:.infinity).background { StudioWallpaper(index:phone.wallpaper).clipShape(RoundedRectangle(cornerRadius:16)) }.padding(3)
+                }.frame(width:h*0.55,height:h).clipShape(RoundedRectangle(cornerRadius:19)).frame(maxWidth:.infinity,maxHeight:.infinity)
+            }.frame(maxWidth:150)
             VStack(alignment:.leading,spacing:7) {
                 Text(phone.os).font(.title3.bold()).lineLimit(2)
-                Text("v"+(phone.osVersion ?? "1.0")).font(.caption.monospacedDigit()).foregroundStyle(accent)
+                Text("v"+(phone.osVersion ?? "1.0")).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Text(android ? "Android · Material" : "iPhone · Glass").font(.caption).foregroundStyle(.secondary)
-                Text("Изменения применяются сразу").font(.caption2).foregroundStyle(.secondary)
+                Button { previewLock.toggle() } label: { Label(previewLock ? "Блокировка" : "Экран Домой",systemImage:previewLock ? "lock.fill":"rectangle.grid.2x2").font(.caption).foregroundStyle(.secondary) }.buttonStyle(.plain)
             }
             Spacer(minLength:0)
-        }.padding(8).frame(maxWidth:.infinity).studioGlass(20)
+        }.padding(10).frame(maxWidth:.infinity).background(.white.opacity(0.035),in:RoundedRectangle(cornerRadius:22))
     }
     func miniIcon(_ name:String) -> some View {
         let i=apps.firstIndex(of:name) ?? 0
         return VStack(spacing:2) {
-            Image(systemName:phone.appSymbols?[name] ?? symbols[i]).font(.system(size:8,weight:.semibold)).frame(width:17,height:17)
-                .foregroundStyle(phone.iconStyle == "Моно" ? accent : .white)
-                .background(phone.iconStyle == "Моно" ? accent.opacity(0.2) : colors[i],in:RoundedRectangle(cornerRadius:phone.iconStyle == "Круг" || android ? 10 : 5))
-            if phone.showLabels ?? true { Text(phone.appNames?[name] ?? name).font(.system(size:4)).lineLimit(1) }
+            StudioAppIcon(name:name,symbol:phone.appSymbols?[name] ?? symbols[i],custom:phone.appSymbols?[name] != nil,style:phone.iconStyle,android:android,rounded:phone.round,accent:accent,size:21)
+            if phone.showLabels ?? true { Text(phone.appNames?[name] ?? name).font(.system(size:5)).lineLimit(1) }
         }
     }
     @ViewBuilder var controls: some View {
@@ -84,7 +87,7 @@ struct OSDesigner: View {
         case (0,0):
             field("Название ОС", $phone.os)
             field("Версия", Binding(get:{phone.osVersion ?? "1.0"},set:{phone.osVersion=$0}))
-            Text("Сохраняется автоматически").font(.caption2).foregroundStyle(.secondary)
+            
         case (0,1):
             HStack { template("iPhone","iphone.gen3"); template("Android","apps.iphone") }
             Text("Шаблон меняет рабочий стол, панель управления и жесты. Остальное можно настроить.").font(.caption).foregroundStyle(.secondary)
@@ -94,7 +97,7 @@ struct OSDesigner: View {
             Toggle("Подписи",isOn:Binding(get:{phone.showLabels ?? true},set:{phone.showLabels=$0}))
         case (1,1):
             HStack { ForEach(0..<palette.count) { i in Button { phone.accent=i } label: { Circle().fill(palette[i]).frame(width:29,height:29).overlay(Circle().strokeBorder(.white,lineWidth:phone.accent == i ? 3:0)) }.buttonStyle(.plain) } }
-            HStack { ForEach(0..<wallpapers.count) { i in Button { phone.wallpaper=i } label: { RoundedRectangle(cornerRadius:9).fill(LinearGradient(colors:wallpapers[i],startPoint:.topLeading,endPoint:.bottomTrailing)).frame(height:45).overlay(RoundedRectangle(cornerRadius:9).strokeBorder(phone.wallpaper == i ? accent : .clear,lineWidth:2)) }.buttonStyle(.plain) } }
+            HStack { ForEach(0..<wallpapers.count) { i in Button { phone.wallpaper=i } label: { StudioWallpaper(index:i).clipShape(RoundedRectangle(cornerRadius:9)).frame(height:45).overlay(RoundedRectangle(cornerRadius:9).strokeBorder(phone.wallpaper == i ? accent : .clear,lineWidth:2)) }.buttonStyle(.plain) } }
             Toggle("Стеклянные панели",isOn:Binding(get:{phone.glass ?? true},set:{phone.glass=$0}))
         case (2,0):
             Toggle("Виджет часов",isOn:Binding(get:{phone.widgets ?? true},set:{phone.widgets=$0}))

@@ -146,7 +146,7 @@ struct CreationWizard: View {
         case (5,0):
             field("Название ОС",text:$phone.os)
             HStack(spacing:9) { ForEach(0..<palette.count) { i in Button { phone.accent=i } label: { Circle().fill(palette[i]).frame(width:31,height:31).overlay(Circle().strokeBorder(.white,lineWidth:phone.accent == i ? 3 : 0)) }.buttonStyle(.plain) } }
-            HStack(spacing:7) { ForEach(0..<wallpapers.count) { i in Button { phone.wallpaper=i } label: { RoundedRectangle(cornerRadius:10).fill(LinearGradient(colors:wallpapers[i],startPoint:.topLeading,endPoint:.bottomTrailing)).frame(height:54).overlay(RoundedRectangle(cornerRadius:10).strokeBorder(phone.wallpaper == i ? accent : .clear,lineWidth:2)) }.buttonStyle(.plain) } }
+            HStack(spacing:7) { ForEach(0..<wallpapers.count) { i in Button { phone.wallpaper=i } label: { StudioWallpaper(index:i).clipShape(RoundedRectangle(cornerRadius:10)).frame(height:54).overlay(RoundedRectangle(cornerRadius:10).strokeBorder(phone.wallpaper == i ? accent : .clear,lineWidth:2)) }.buttonStyle(.plain) } }
             Toggle("Круглые иконки",isOn:$phone.round)
         case (5,1):
             Toggle("Always-On Display",isOn:Binding(get:{phone.alwaysOn ?? false},set:{phone.alwaysOn=$0}))

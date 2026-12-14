@@ -120,7 +120,7 @@ struct VirtualSettings: View {
         case "Night Shift":
             block{option("По расписанию");line;option("Включено вручную")}
         case "Обои":
-            block {HStack{ForEach(0..<wallpapers.count){i in Button {phone.wallpaper=i} label:{RoundedRectangle(cornerRadius:12).fill(LinearGradient(colors:wallpapers[i],startPoint:.topLeading,endPoint:.bottomTrailing)).frame(height:100).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(phone.wallpaper==i ? Color.blue:.clear,lineWidth:3))}.buttonStyle(.plain)}}.padding(12)}
+            block {HStack{ForEach(0..<wallpapers.count){i in Button {phone.wallpaper=i} label:{StudioWallpaper(index:i).clipShape(RoundedRectangle(cornerRadius:12)).frame(height:100).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(phone.wallpaper==i ? Color.blue:.clear,lineWidth:3))}.buttonStyle(.plain)}}.padding(12)}
         case "Экран «Домой» и библиотека приложений":
             block{toggle("Подписи приложений",Binding(get:{phone.showLabels ?? true},set:{phone.showLabels=$0}));line;toggle("Виджеты",Binding(get:{phone.widgets ?? false},set:{phone.widgets=$0}));line;toggle("Док-панель",Binding(get:{phone.dock ?? true},set:{phone.dock=$0}));line;option("Поиск на экране Домой",defaultValue:true)}
         case "Пункт управления":
