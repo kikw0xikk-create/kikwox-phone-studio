@@ -62,7 +62,7 @@ struct VirtualSettings: View {
     var line:some View {Divider().overlay(.white.opacity(0.07)).padding(.leading,47)}
     func navigate(_ name:String){withAnimation(.easeInOut(duration:0.18)){path.append(name)}}
     func block<C:View>(@ViewBuilder content:()->C)->some View {VStack(spacing:0){content()}.background(Color(white:0.11),in:RoundedRectangle(cornerRadius:15))}
-    func entry(_ item:SettingEntry)->some View {
+    private func entry(_ item:SettingEntry)->some View {
         HStack(spacing:12){
             Image(systemName:item.icon).font(.system(size:15,weight:.semibold)).foregroundStyle(.white).frame(width:29,height:29).background(item.color,in:RoundedRectangle(cornerRadius:7))
             if item.title=="Авиарежим" {Toggle(item.title,isOn:$airplane).onChange(of:airplane){_,v in if v {wifi=false;bluetooth=false}}}

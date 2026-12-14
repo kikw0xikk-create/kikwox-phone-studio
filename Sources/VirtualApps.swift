@@ -101,7 +101,19 @@ struct MergeGame: View {
             while result.count<4{result.append(0)};for k in 0..<4{grid[ids[k]]=result[k]}
         }
         if old != grid {spawn()}
-        if !grid.contains(0) { over = !(0..<16).contains{i in (i%4<3 && grid[i]==grid[i+1]) || (i<12 && grid[i]==grid[i+4])} }
+        over = !hasAvailableMove()
+    }
+    private func hasAvailableMove() -> Bool {
+        if grid.contains(0) { return true }
+        for i in 0..<16 {
+            if i % 4 < 3 {
+                if grid[i] == grid[i+1] { return true }
+            }
+            if i < 12 {
+                if grid[i] == grid[i+4] { return true }
+            }
+        }
+        return false
     }
 }
 struct VirtualCamera:View {
