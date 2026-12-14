@@ -11,9 +11,9 @@ struct OSDesigner: View {
     private let names = ["База","Дизайн","Экран","Приложения","Жесты"]
     private let icons = ["square.grid.2x2","paintbrush","iphone","app.badge","hand.tap"]
     private let pages = [["Система","Шаблон"],["Иконки","Обои"],["Рабочий","Блокировка"],["Редактор","Док"],["Навигация","Шторка"]]
-    private let apps = ["Калькулятор","Заметки","Часы","Настройки","Календарь","Магазин","Музыка","Файлы","Контакты","Сообщения","Галерея","Погода"]
-    private let symbols = ["plus.forwardslash.minus","note.text","clock.fill","gearshape.fill","calendar","bag.fill","music.note","folder.fill","person.crop.circle.fill","message.fill","photo.fill","cloud.sun.fill"]
-    private let colors: [Color] = [.orange,.yellow,.black,.gray,.red,.blue,.pink,.cyan,.indigo,.green,.purple,.teal]
+    private let apps = VirtualCatalog.names
+    private let symbols = VirtualCatalog.symbols
+    private let colors = VirtualCatalog.colors
     var accent: Color { palette[phone.accent] }
     var android: Bool { phone.osStyle == "Android" }
     var body: some View {
@@ -55,7 +55,7 @@ struct OSDesigner: View {
                                 ForEach(Array(apps.filter { !(phone.hiddenApps ?? []).contains($0) }.prefix(8)),id:\.self) { name in miniIcon(name) }
                             }
                             Spacer(minLength:0)
-                            if phone.dock ?? true { HStack { ForEach(Array((phone.dockApps ?? ["Сообщения","Музыка","Магазин","Настройки"]).filter { !(phone.hiddenApps ?? []).contains($0) }.prefix(4)),id:\.self) { miniIcon($0) } }.padding(4).background(.white.opacity(0.18),in:RoundedRectangle(cornerRadius:8)) }
+                            if phone.dock ?? true { HStack { ForEach(Array((phone.dockApps ?? ["Телефон","Safari","Сообщения","Музыка"]).filter { !(phone.hiddenApps ?? []).contains($0) }.prefix(4)),id:\.self) { miniIcon($0) } }.padding(4).background(.white.opacity(0.18),in:RoundedRectangle(cornerRadius:8)) }
                         }
                         Capsule().fill(.white).frame(width:32,height:2)
                     }.padding(7).frame(maxWidth:.infinity,maxHeight:.infinity).background(LinearGradient(colors:wallpapers[phone.wallpaper],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16)).padding(3)
@@ -110,7 +110,7 @@ struct OSDesigner: View {
             HStack { Menu { ForEach(symbols,id:\.self) { sym in Button { var a=phone.appSymbols ?? [:]; a[app]=sym; phone.appSymbols=a } label: { Label(sym,systemImage:sym) } } } label: { Label("Сменить значок",systemImage:"app.dashed").font(.caption) }; Spacer(); Toggle("Скрыть",isOn:Binding(get:{(phone.hiddenApps ?? []).contains(app)},set:{ value in var a=phone.hiddenApps ?? []; a.removeAll{$0 == app}; if value { a.append(app) }; phone.hiddenApps=a })).fixedSize() }
         case (3,1):
             menu("Приложение",apps,app) { app=$0 }
-            let dock = phone.dockApps ?? ["Сообщения","Музыка","Магазин","Настройки"]
+            let dock = phone.dockApps ?? ["Телефон","Safari","Сообщения","Музыка"]
             Button(dock.contains(app) ? "Убрать из дока" : "Добавить в док") { var a=dock; if a.contains(app) { a.removeAll{$0 == app} } else if a.count<4 { a.append(app) }; phone.dockApps=a }.buttonStyle(.bordered).disabled(!dock.contains(app) && dock.count>=4)
             Text("Док: "+dock.joined(separator:", ")).font(.caption).lineLimit(2)
         case (4,0):
@@ -124,7 +124,7 @@ struct OSDesigner: View {
         }
     }
     func template(_ title:String,_ symbol:String)->some View {
-        Button { withAnimation(.spring(response:0.3,dampingFraction:0.8)) { phone.osStyle=title; phone.columns=title == "Android" ? 5:4; phone.iconStyle=title == "Android" ? "Круг":"Скруглённые"; phone.navigationStyle=title == "Android" ? "3 кнопки":"Жесты"; phone.glass=title != "Android" } } label: { VStack(spacing:6) { Image(systemName:symbol).font(.title2); Text(title).font(.subheadline.bold()) }.frame(maxWidth:.infinity).frame(height:62).background((phone.osStyle ?? "iPhone") == title ? accent.opacity(0.24) : .white.opacity(0.08),in:RoundedRectangle(cornerRadius:13)) }.buttonStyle(.plain)
+        Button { withAnimation(.spring(response:0.3,dampingFraction:0.8)) { phone.osStyle=title; phone.osVersion=title == "iPhone" ? "27.0" : "17.0"; phone.columns=title == "Android" ? 5:4; phone.iconStyle=title == "Android" ? "Круг":"Скруглённые"; phone.navigationStyle=title == "Android" ? "3 кнопки":"Жесты"; phone.glass=title != "Android" } } label: { VStack(spacing:6) { Image(systemName:symbol).font(.title2); Text(title).font(.subheadline.bold()) }.frame(maxWidth:.infinity).frame(height:62).background((phone.osStyle ?? "iPhone") == title ? accent.opacity(0.24) : .white.opacity(0.08),in:RoundedRectangle(cornerRadius:13)) }.buttonStyle(.plain)
     }
     func field(_ label:String,_ value:Binding<String>)->some View {
         HStack { Text(label).font(.subheadline); Spacer(); TextField(label,text:value).multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(maxWidth:155) }

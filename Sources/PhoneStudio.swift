@@ -57,6 +57,9 @@ struct Phone: Codable, Equatable, Identifiable {
     var lockMessage: String? = nil
     var lockNotifications: Bool? = nil
     var controlTiles: [String]? = nil
+    var installedApps: [String]? = nil
+    var systemOptions: [String:Bool]? = nil
+    var systemValues: [String:String]? = nil
 }
 struct Save: Codable {
     var phone = Phone()
@@ -297,20 +300,20 @@ struct VirtualPhone: View {
     @State private var drag: CGFloat = 0
     @State private var calendarDate = Date()
     @AppStorage("virtual.app.order.v2") private var order = ""
-    private let apps = ["Калькулятор","Заметки","Часы","Настройки","Календарь","Магазин","Музыка","Файлы","Контакты","Сообщения","Галерея","Погода"]
-    private let symbols = ["plus.forwardslash.minus","note.text","clock.fill","gearshape.fill","calendar","bag.fill","music.note","folder.fill","person.crop.circle.fill","message.fill","photo.fill","cloud.sun.fill"]
-    private let colors: [Color] = [.orange,.yellow,.black,.gray,.red,.blue,.pink,.cyan,.indigo,.green,.purple,.teal]
+    private let apps = VirtualCatalog.names
+    private let symbols = VirtualCatalog.symbols
+    private let colors = VirtualCatalog.colors
     var accent: Color { palette[phone.accent] }
     var android: Bool { phone.osStyle == "Android" }
     var cols: Int { min(5,max(3,phone.columns ?? (android ? 5 : 4))) }
-    var perPage: Int { cols*3 }
-    var visibleApps: [String] { apps.filter { !(phone.hiddenApps ?? []).contains($0) } }
+    var perPage: Int { cols*4 }
+    var visibleApps: [String] { apps.filter { !(phone.hiddenApps ?? []).contains($0) && (!VirtualCatalog.downloads.contains($0) || (phone.installedApps ?? []).contains($0)) } }
     var ordered: [String] {
         let saved = order.split(separator: "|").map(String.init).filter { visibleApps.contains($0) }
         return saved + visibleApps.filter { !saved.contains($0) }
     }
     var pageCount: Int { max(1,(ordered.count+perPage-1)/perPage) }
-    func displayName(_ app:String) -> String { phone.appNames?[app] ?? app }
+    func displayName(_ app:String) -> String { phone.appNames?[app] ?? (app == "Магазин" ? (android ? "Play Store" : "App Store") : app == "Галерея" ? "Фото" : app) }
     func appSymbol(_ app:String) -> String { phone.appSymbols?[app] ?? symbols[apps.firstIndex(of:app) ?? 0] }
     var body: some View {
         VStack(spacing: 5) {
@@ -332,12 +335,12 @@ struct VirtualPhone: View {
         GeometryReader { geo in
             ZStack {
                 LinearGradient(colors: wallpapers[phone.wallpaper], startPoint: .topLeading, endPoint: .bottomTrailing)
-                if active != nil && !locked { Color(red: 0.06, green: 0.07, blue: 0.10) }
+                if active != nil && !locked { Color.black }
                 VStack(spacing: 0) {
                     statusBar
                     ZStack {
                         if locked { lockScreen }
-                        else if let app = active { appScreen(app).transition(.scale(scale: 0.93).combined(with: .opacity)) }
+                        else if let app = active { appScreen(app).id(app).transition(.scale(scale: 0.93).combined(with: .opacity)) }
                         else { home.transition(.opacity) }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     navigationBar
@@ -367,7 +370,7 @@ struct VirtualPhone: View {
     }
     var statusBar: some View {
         HStack(spacing: 0) {
-            HStack { Text(Date(), style: .time).font(.system(size: 13, weight: .semibold)); Spacer() }
+            HStack { Text(Date(), style: .time).font(.system(size: 15, weight: .semibold)); Spacer() }
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 12).onEnded { v in if v.translation.height > 22 { animate { overlay = android ? "control" : "notifications" } } })
                 .onTapGesture { animate { overlay = android ? "control" : "notifications" } }
@@ -383,10 +386,10 @@ struct VirtualPhone: View {
         }.padding(.horizontal, 17).frame(height: 44)
     }
     var lockScreen: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             Image(systemName: "lock.fill").padding(.top, 8)
             Text(Date(), style: .date).font(.subheadline.weight(.medium))
-            Text(Date(), style: .time).font(.system(size: 67, weight: phone.clockStyle == "Жирные" ? .bold : .thin, design: phone.clockStyle == "Моно" ? .monospaced : .default)).minimumScaleFactor(0.5).lineLimit(1)
+            Text(Date(), style: .time).font(.system(size: 79, weight: phone.clockStyle == "Моно" ? .regular : .semibold, design: phone.clockStyle == "Моно" ? .monospaced : .default)).minimumScaleFactor(0.5).lineLimit(1)
             Text(phone.lockMessage ?? phone.os).font(.caption).opacity(0.7)
             Spacer()
             if (phone.lockNotifications ?? true), let n = notifications.last { HStack { Image(systemName: "bell.badge"); Text(n).font(.caption); Spacer() }.padding(13).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18)) }
@@ -394,9 +397,9 @@ struct VirtualPhone: View {
             HStack {
                 Button { torch.toggle() } label: { Image(systemName: torch ? "flashlight.on.fill" : "flashlight.off.fill").frame(width: 48, height: 48).background(.ultraThinMaterial, in: Circle()) }
                 Spacer()
-                Button { unlock() } label: { Image(systemName: "lock.open").frame(width: 48, height: 48).background(.ultraThinMaterial, in: Circle()) }
+                Button { open("Камера") } label: { Image(systemName: "camera.fill").frame(width: 48, height: 48).background(.ultraThinMaterial, in: Circle()) }
             }
-            Text("Смахните вверх").font(.caption).foregroundStyle(.white.opacity(0.85))
+            Text("Смахните вверх, чтобы открыть").font(.caption).foregroundStyle(.white.opacity(0.85))
         }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 20).onEnded { v in if v.translation.height < -45 { unlock() } })
     }
@@ -406,12 +409,11 @@ struct VirtualPhone: View {
                 Text(editing ? "Редактирование" : "").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                 Spacer()
                 if editing { Button("Готово") { animate { editing = false } }.font(.caption.bold()) }
-                else { Button { animate { overlay = "search" } } label: { Image(systemName: "magnifyingglass") } }
             }.padding(.horizontal, 19).padding(.top, 10)
             TabView(selection: $page) {
                 ForEach(0..<pageCount) { p in
-                    VStack(spacing: 16) {
-                        if p == 0 && (phone.widgets ?? true) {
+                    VStack(spacing: 10) {
+                        if p == 0 && (phone.widgets ?? false) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(Date(), style: .date).font(.caption)
@@ -437,10 +439,10 @@ struct VirtualPhone: View {
                 .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
                     if abs(v.translation.width) < 45 && !editing { if v.translation.height > 55 { animate { overlay = android ? "control" : "search" } } else if android && v.translation.height < -55 { animate { overlay = "drawer" } } }
                 })
-            HStack(spacing: 6) { ForEach(0..<pageCount) { p in Circle().fill(.white.opacity(page == p ? 1 : 0.35)).frame(width: 6, height: 6).onTapGesture { animate { page = p } } } }
+            HStack(spacing: 9) { if !editing && !android && (phone.systemOptions?["Поиск на экране Домой"] ?? true) { Button { animate { overlay = "search" } } label: { Label("Поиск",systemImage:"magnifyingglass").font(.caption2).padding(.horizontal,13).padding(.vertical,6).background(.ultraThinMaterial,in:Capsule()) }.buttonStyle(.plain) }; ForEach(0..<pageCount) { p in Circle().fill(.white.opacity(page == p ? 1 : 0.35)).frame(width: 6, height: 6).onTapGesture { animate { page = p } } }; Button { animate { overlay = "drawer" } } label: { Image(systemName:"square.grid.2x2").font(.caption).padding(5) }.buttonStyle(.plain) }
             if phone.dock ?? true {
             HStack(spacing: 12) {
-                ForEach(Array((phone.dockApps ?? ["Сообщения","Музыка","Магазин","Настройки"]).filter { visibleApps.contains($0) }.prefix(4)), id: \.self) { app in
+                ForEach(Array((phone.dockApps ?? ["Телефон","Safari","Сообщения","Музыка"]).filter { visibleApps.contains($0) }.prefix(4)), id: \.self) { app in
                     Button { open(app) } label: { iconGraphic(app, size: 46) }.buttonStyle(.plain)
                 }
             }.frame(maxWidth: .infinity).padding(10).modifier(VirtualGlass(enabled: !android && (phone.glass ?? true), radius: 25)).padding(.horizontal, 12)
@@ -476,6 +478,7 @@ struct VirtualPhone: View {
                 Button { move(app, -1) } label: { Label("Переместить назад", systemImage: "arrow.left") }
                 Button { move(app, 1) } label: { Label("Переместить вперёд", systemImage: "arrow.right") }
                 Button { open(app) } label: { Label("Открыть", systemImage: "arrow.up.forward.app") }
+                if VirtualCatalog.downloads.contains(app) { Button(role:.destructive) { uninstall(app) } label: { Label("Удалить приложение",systemImage:"trash") } }
             }
     }
     func move(_ app: String, _ amount: Int) {
@@ -599,7 +602,7 @@ struct VirtualPhone: View {
     }
     func appScreen(_ app: String) -> some View {
         VStack(spacing: 10) {
-            HStack { Button { goHome() } label: { Image(systemName: "chevron.left").padding(5) }; Spacer(); Text(displayName(app)).font(.headline); Spacer(); iconGraphic(app, size: 25) }.padding(.horizontal, 13).padding(.vertical, 8)
+            if !["Настройки","Магазин","Крестики-нолики","Камера","Safari","Телефон"].contains(app) { HStack { Text(displayName(app)).font(.title2.bold()); Spacer(); iconGraphic(app, size: 25) }.padding(.horizontal, 16).padding(.vertical, 5) }
             if app == "Заметки" { TextEditor(text: $phone.note).scrollContentBackground(.hidden).padding(10).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 17)).padding(12) }
             else if app == "Часы" {
                 Spacer()
@@ -611,16 +614,8 @@ struct VirtualPhone: View {
                     }
                 }
                 Spacer()
-            } else if app == "Настройки" {
-                ScrollView { VStack(alignment: .leading, spacing: 17) {
-                    Text(phone.brand + " " + phone.model).font(.title.bold())
-                    Text(phone.os).foregroundStyle(accent)
-                    Text("RAM: \(phone.ram) ГБ"); Text("Память: \(phone.storage) ГБ"); Text("Батарея: \(phone.battery) мА·ч")
-                    Toggle("Wi-Fi", isOn: $wifi); Toggle("Bluetooth", isOn: $bluetooth); Toggle("Круглые иконки", isOn: $phone.round)
-                    Text("Обои").font(.headline)
-                    HStack { ForEach(0..<wallpapers.count) { i in Button { phone.wallpaper = i } label: { RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: wallpapers[i], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(height: 65) }.buttonStyle(.plain) } }
-                    Button("Заблокировать") { animate { locked = true; active = nil } }
-                }.padding(17) }.tint(accent)
+             } else if app == "Настройки" {
+                VirtualSettings(phone:$phone,wifi:$wifi,bluetooth:$bluetooth,airplane:$airplane,silent:$silent,brightness:$brightness,volume:$volume,lock:{ animate { locked=true; active=nil } })
             } else if app == "Калькулятор" {
                 Spacer()
                 Text(expression.isEmpty ? " " : expression).font(.title3.monospacedDigit()).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal)
@@ -660,8 +655,18 @@ struct VirtualPhone: View {
                 Spacer()
             } else if app == "Календарь" {
                 DatePicker("Дата", selection: $calendarDate, displayedComponents: .date).datePickerStyle(.graphical).tint(accent).padding(12); Spacer()
-            } else if app == "Магазин" {
-                ScrollView { VStack(alignment: .leading, spacing: 16) { Text("Каталог системы").font(.title2.bold()); ForEach(apps.filter { $0 != "Магазин" }, id: \.self) { name in HStack { iconGraphic(name, size: 40); Text(name); Spacer(); Button("Открыть") { open(name) }.font(.caption) } } }.padding(15) }
+             } else if app == "Магазин" {
+                VirtualStore(phone:$phone,open:open,installed:{ name in notifications.append("Установлено: "+name) })
+            } else if app == "Крестики-нолики" {
+                NoughtsGame(accent:accent)
+            } else if app == "Камера" {
+                VirtualCamera(count:$photoCount)
+            } else if app == "Safari" {
+                LocalBrowser()
+            } else if app == "Телефон" {
+                VirtualDialer()
+            } else if app == "2048" {
+                MergeGame()
             } else if app == "Файлы" {
                 VStack(alignment: .leading, spacing: 12) { Label("Сведения об устройстве", systemImage: "doc.text"); Text("\(phone.brand) \(phone.model)\n\(phone.os)\n\(phone.storage) ГБ").font(.system(.body, design: .monospaced)); Divider(); Label("Заметка", systemImage: "doc"); Text(phone.note.isEmpty ? "Пусто" : phone.note) }.padding(18); Spacer()
             } else {
@@ -672,7 +677,8 @@ struct VirtualPhone: View {
     func animate(_ action: () -> Void) { if phone.motion ?? true { withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) { action() } } else { action() } }
     func unlock() { if phone.haptics ?? true { UISelectionFeedbackGenerator().selectionChanged() }; animate { locked = false; overlay = nil } }
     func goHome() { animate { active = nil; overlay = nil; editing = false } }
-    func open(_ app: String) { animate { locked = false; overlay = nil; editing = false; active = app; recent.removeAll { $0 == app }; recent.insert(app, at: 0) } }
+    func open(_ app: String) { guard visibleApps.contains(app) || app == "Камера" else { return }; animate { locked = false; overlay = nil; editing = false; active = app; recent.removeAll { $0 == app }; recent.insert(app, at: 0) } }
+    func uninstall(_ app:String) { phone.installedApps = (phone.installedApps ?? []).filter { $0 != app }; close(app); page=min(page,max(0,pageCount-1)) }
     func close(_ app: String) { animate { recent.removeAll { $0 == app }; if active == app { active = nil }; if recent.isEmpty { overlay = nil } } }
     func cycle(_ step: Int) {
         guard !locked, !recent.isEmpty else { return }
