@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x2="0.9" y2="1"><stop stop-color="#142d52"/><stop offset=".52" stop-color="#10182e"/><stop offset="1" stop-color="#090e1e"/></linearGradient>
+<radialGradient id="halo"><stop stop-color="#58bfff" stop-opacity=".85"/><stop offset="1" stop-color="#58bfff" stop-opacity="0"/></radialGradient>
+<linearGradient id="glass" x2=".8" y2="1"><stop stop-color="#effaff" stop-opacity=".68"/><stop offset=".3" stop-color="#9adfff" stop-opacity=".22"/><stop offset=".62" stop-color="#4274e8" stop-opacity=".19"/><stop offset="1" stop-color="#9c8bff" stop-opacity=".45"/></linearGradient>
+<linearGradient id="rim" x2=".8" y2="1"><stop stop-color="#ffffff"/><stop offset=".43" stop-color="#7ed8ff" stop-opacity=".5"/><stop offset="1" stop-color="#bcaaff"/></linearGradient>
+<linearGradient id="k" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#caf5ff"/><stop offset="1" stop-color="#8fbcff"/></linearGradient>
+</defs>
+<path fill="url(#bg)" d="M0 0h1024v1024H0z"/>
+<ellipse cx="225" cy="210" rx="680" ry="540" fill="url(#halo)" opacity=".6"/>
+<ellipse cx="855" cy="830" rx="420" ry="350" fill="#604bdf" opacity=".18"/>
+<path d="M-50 790Q420 420 1080 290" stroke="#88c9ff" stroke-opacity=".10" stroke-width="65" fill="none"/>
+<g transform="rotate(-12 512 512)">
+<rect x="304" y="126" width="438" height="784" rx="108" fill="#070e21" opacity=".75"/>
+<rect x="280" y="106" width="438" height="784" rx="108" fill="url(#glass)" stroke="url(#rim)" stroke-width="9"/>
+<rect x="299" y="125" width="400" height="746" rx="91" fill="none" stroke="#e8faff" stroke-opacity=".25" stroke-width="3"/>
+<path d="M306 260V221Q306 134 393 134H586" fill="none" stroke="#fff" stroke-opacity=".85" stroke-linecap="round" stroke-width="5"/>
+<rect x="443" y="152" width="113" height="28" rx="14" fill="#10223d" stroke="#d1eeff" stroke-opacity=".36" stroke-width="2"/>
+<path d="M407 332V659M411 503L594 332M411 503L608 659" stroke="#071a3a" stroke-opacity=".5" stroke-width="72" stroke-linecap="round" stroke-linejoin="round" fill="none" transform="translate(0 8)"/>
+<path d="M407 332V659M411 503L594 332M411 503L608 659" stroke="url(#k)" stroke-width="59" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M407 332V503L594 332" stroke="#fff" stroke-opacity=".65" stroke-width="4" stroke-linecap="round" fill="none"/>
+<rect x="442" y="831" width="114" height="9" rx="4.5" fill="#e2f5ff" opacity=".76"/>
+</g></svg>

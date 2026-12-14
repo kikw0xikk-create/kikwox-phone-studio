@@ -21,11 +21,11 @@ struct StudioMark: View {
     var accent: Color
     var size: CGFloat
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius:size*0.28).fill(LinearGradient(colors:[accent.opacity(0.8),.indigo.opacity(0.35),.black.opacity(0.2)],startPoint:.topLeading,endPoint:.bottomTrailing))
-            Image(systemName:"iphone.gen3").font(.system(size:size*0.49,weight:.semibold)).foregroundStyle(.white)
-            RoundedRectangle(cornerRadius:size*0.28).strokeBorder(LinearGradient(colors:[.white.opacity(0.7),.clear,.white.opacity(0.22)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1)
-        }.frame(width:size,height:size).studioGlass(size*0.28).accessibilityLabel("Kikwox Phone Studio")
+        Image("StudioLogo").resizable().scaledToFit()
+            .frame(width:size,height:size)
+            .clipShape(RoundedRectangle(cornerRadius:size*0.25))
+            .overlay(RoundedRectangle(cornerRadius:size*0.25).strokeBorder(.white.opacity(0.35),lineWidth:1))
+            .accessibilityLabel("Kikwox Phone Studio")
     }
 }
 struct CreationWizard: View {
