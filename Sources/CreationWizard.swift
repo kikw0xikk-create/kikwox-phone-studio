@@ -16,177 +16,210 @@ extension View {
         #endif
     }
 }
+
+struct StudioMark: View {
+    var accent: Color
+    var size: CGFloat
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius:size*0.28).fill(LinearGradient(colors:[accent.opacity(0.8),.indigo.opacity(0.35),.black.opacity(0.2)],startPoint:.topLeading,endPoint:.bottomTrailing))
+            Image(systemName:"iphone.gen3").font(.system(size:size*0.49,weight:.semibold)).foregroundStyle(.white)
+            RoundedRectangle(cornerRadius:size*0.28).strokeBorder(LinearGradient(colors:[.white.opacity(0.7),.clear,.white.opacity(0.22)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1)
+        }.frame(width:size,height:size).studioGlass(size*0.28).accessibilityLabel("Kikwox Phone Studio")
+    }
+}
 struct CreationWizard: View {
     @Binding var phone: Phone
     let cash: Int
     let cost: Int
     let test: () -> Void
     let release: () -> Void
+    var systemOnly = false
     @AppStorage("creation.stage.v3") private var stage = 0
-    @State private var direction = 1
-    @State private var testProgress = 0.0
+    @State private var page = 0
     @State private var tested = false
+    @State private var running = false
     @State private var reveal = false
-    @State private var assembled = false
+    @State private var testProgress = 0.0
     private let names = ["Идея","Корпус","Экран","Железо","Камеры","Система","Тесты","Релиз"]
     private let icons = ["lightbulb.fill","iphone.gen3","rectangle.inset.filled","cpu.fill","camera.aperture","square.grid.2x2.fill","gauge.with.dots.needle.67percent","sparkles"]
-    var index: Int { min(7,max(0,stage)) }
+    private let pages = [["Бренд","Рынок"],["Материал","Защита"],["Панель","Детали"],["Чип","Питание","Связь"],["Модули","Видео"],["Стиль","Экран","Эффекты"],["Тесты","Итоги"],["Показ","Цена"]]
+    var index: Int { systemOnly ? 5 : min(7,max(0,stage)) }
+    var sub: Int { min(page,pages[index].count-1) }
     var accent: Color { palette[phone.accent] }
-    var performance: Int { min(100, 30 + phone.ram * 2 + (phone.chip == "K3" ? 30 : phone.chip == "K2" ? 18 : 6) + (phone.refresh ?? 60)/10) }
-    var autonomy: Int { max(3, phone.battery / (phone.refresh == 120 ? 420 : 320)) }
+    var performance: Int { min(100,30+phone.ram*2+(phone.chip == "K3" ? 30 : phone.chip == "K2" ? 18 : 6)+(phone.refresh ?? 60)/10) }
+    var autonomy: Int { max(3,phone.battery/(phone.refresh == 120 ? 420 : phone.panelType == "LTPO" ? 280 : 320)) }
     var body: some View {
-        VStack(spacing: 10) {
-            progressHeader
-            ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
-                    hero
-                    stageContent
-                }.id(index)
-                .transition(.asymmetric(insertion: .move(edge: direction > 0 ? .trailing : .leading).combined(with: .opacity), removal: .opacity))
-                .padding(.horizontal, 15).padding(.vertical, 8)
-            }.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively)
-            footer
-        }.onChange(of: phone) { _,_ in tested = false; testProgress = 0 }
-    }
-    var progressHeader: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack { Text("ПРОЕКТ / \(String(format: "%02d", index+1))").font(.caption2.bold()).tracking(2).foregroundStyle(accent); Spacer(); Text("\(index+1) из 8").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-            HStack(spacing: 5) { ForEach(0..<8) { i in
-                Button { navigate(i) } label: { Capsule().fill(i <= index ? accent : .white.opacity(0.13)).frame(height: 5).frame(height: 22).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(names[i])
-            } }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) { ForEach(0..<8) { i in
-                    Button { navigate(i) } label: { Label(names[i],systemImage: icons[i]).font(.caption.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 9).background(i == index ? accent.opacity(0.22) : .white.opacity(0.05), in: Capsule()).foregroundStyle(i == index ? accent : .secondary) }.buttonStyle(.plain)
-                } }
-            }
-        }.padding(.horizontal, 16)
-    }
-    var hero: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(names[index]).font(.system(size: 33, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(["Задай характер будущего устройства","Создай узнаваемый силуэт","Выбери дисплей и плавность","Собери мощное и сбалансированное устройство","Настрой фотосистему","Спроектируй интерфейс своей ОС","Проверь игровые показатели","Представь устройство миру"][index]).font(.subheadline).foregroundStyle(.secondary)
-            if [1,2,4,7].contains(index) {
-                ZStack {
-                    RadialGradient(colors: [accent.opacity(0.28), .clear], center: .center, startRadius: 5, endRadius: 160)
-                    PhoneScene(phone: phone).frame(height: index == 7 ? 300 : 245).clipShape(RoundedRectangle(cornerRadius: 26))
-                        .scaleEffect(index == 7 && !reveal ? 0.76 : 1)
-                        .opacity(index == 7 && !reveal ? 0.48 : 1)
-                    if index == 1 && !assembled {
-                        VStack { Spacer(); Button { withAnimation(.spring(response: 0.6,dampingFraction: 0.72)) { assembled = true } } label: { Label("Собрать корпус", systemImage: "square.stack.3d.up").padding(10).studioGlass(18) }.buttonStyle(.plain) }.padding(12)
-                    }
-                }.frame(height: index == 7 ? 300 : 245).studioGlass(28)
-                if index == 7 { Button { withAnimation(.spring(response: 0.8,dampingFraction: 0.68)) { reveal.toggle() } } label: { Label(reveal ? "Повторить презентацию" : "Показать смартфон",systemImage: "sparkles").frame(maxWidth: .infinity).padding(13).studioGlass(20) }.buttonStyle(.plain) }
-            } else {
-                HStack(spacing: 15) {
-                    Image(systemName: icons[index]).font(.system(size: 40, weight: .light)).foregroundStyle(accent).frame(width: 72,height: 72).studioGlass(22)
-                    VStack(alignment: .leading, spacing: 6) { Text(phone.brand + " " + phone.model).font(.title3.bold()).lineLimit(1); Text("$\(cost) / устройство").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+        GeometryReader { geo in
+            VStack(spacing: 8) {
+                if !systemOnly { steps }
+                HStack {
+                    Text(names[index]).font(.system(size:25,weight:.bold,design:.rounded))
                     Spacer()
-                }.padding(15).studioGlass(24)
+                    Text("$\(cost)/шт.").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                HStack(spacing:6) {
+                    ForEach(Array(pages[index].enumerated()),id:\.offset) { i,name in
+                        Button { changePage(i) } label: { Text(name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth:.infinity).frame(height:38).background(sub == i ? accent.opacity(0.25) : .white.opacity(0.06),in:RoundedRectangle(cornerRadius:13)).foregroundStyle(sub == i ? accent : .secondary) }.buttonStyle(.plain)
+                    }
+                }
+                VStack(spacing: 9) {
+                    if [1,2,4,7].contains(index) && sub == 0 {
+                        ZStack {
+                            PhoneScene(phone:phone).clipShape(RoundedRectangle(cornerRadius:20))
+                                .scaleEffect(index == 7 && !reveal ? 0.82 : 1)
+                                .opacity(index == 7 && !reveal ? 0.5 : 1)
+                            if index == 7 { VStack { Spacer(); Button { withAnimation(.spring(response:0.7,dampingFraction:0.7)) { reveal.toggle() } } label: { Label(reveal ? "Повторить" : "Презентация",systemImage:"sparkles").font(.caption.bold()).padding(8).studioGlass(14) }.buttonStyle(.plain) }.padding(7) }
+                        }.frame(height:min(180,max(82,geo.size.height*0.29))).clipped()
+                    }
+                    content
+                    Spacer(minLength:0)
+                }.padding(12).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:23))
+                    .overlay(RoundedRectangle(cornerRadius:23).strokeBorder(.white.opacity(0.12),lineWidth:1).allowsHitTesting(false))
+                    .id("\(index)-\(sub)").transition(.opacity.combined(with:.offset(x:10)))
+                footer
+            }.padding(.horizontal,13).padding(.vertical,4)
+        }.onChange(of:phone) { _,_ in if !running { tested = false; testProgress = 0 } }
+        .onChange(of:index) { _,_ in page = 0 }
+    }
+    var steps: some View {
+        HStack(spacing:4) {
+            ForEach(0..<8) { i in
+                Button { navigate(i) } label: {
+                    VStack(spacing:5) {
+                        Image(systemName:icons[i]).font(.system(size:15,weight:.semibold))
+                        Capsule().fill(i <= index ? accent : .white.opacity(0.14)).frame(height:3)
+                    }.foregroundStyle(i == index ? accent : .secondary).frame(maxWidth:.infinity).frame(height:39).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(names[i])
             }
         }
     }
-    @ViewBuilder var stageContent: some View {
-        switch index {
-        case 0:
-            card("Название и позиционирование") {
-                TextField("Бренд", text: $phone.brand).textFieldStyle(.roundedBorder)
-                TextField("Название модели", text: $phone.model).textFieldStyle(.roundedBorder)
-                TextField("Слоган", text: Binding(get: { phone.slogan ?? "" }, set: { phone.slogan = $0 })).textFieldStyle(.roundedBorder)
-                chips(["Бюджетный","Флагман","Игровой","Камерофон"], selected: phone.segment ?? "Флагман") { phone.segment = $0 }
-                Text("Бюджет студии: $\(cash.formatted())").font(.caption).foregroundStyle(.secondary)
-            }
-        case 1:
-            card("Материалы и цвет") {
-                chips(["Алюминий","Стекло","Титан"], selected: phone.material ?? "Алюминий") { phone.material = $0 }
-                HStack { ForEach(0..<finishes.count) { i in Button { withAnimation(.spring()) { phone.body = i } } label: { Circle().fill(Color(uiColor: finishes[i])).frame(width: 40,height: 40).overlay(Circle().strokeBorder(phone.body == i ? accent : .white.opacity(0.12),lineWidth: 3)) }.buttonStyle(.plain) } }
-                Text("Толщина: \(String(format:"%.1f",phone.thickness ?? 8)) мм")
-                Slider(value: Binding(get: { phone.thickness ?? 8 }, set: { phone.thickness = $0 }),in: 6...10,step: 0.2)
-            }
-        case 2:
-            card("Дисплей") {
-                Text("\(String(format:"%.1f",phone.display)) дюйма").font(.title2.bold())
-                Slider(value: $phone.display,in: 5.4...7.2,step: 0.1)
-                chips(["60 Гц","90 Гц","120 Гц"], selected: "\(phone.refresh ?? 60) Гц") { phone.refresh = Int($0.split(separator:" ").first ?? "60") ?? 60 }
-                Toggle("Always-On Display",isOn: Binding(get: { phone.alwaysOn ?? false },set: { phone.alwaysOn = $0 }))
-            }
-        case 3:
-            card("Компоненты") {
-                chips(["K1","K2","K3"],selected: phone.chip) { phone.chip = $0 }
-                Stepper("RAM · \(phone.ram) ГБ",value:$phone.ram,in:4...24,step:4)
-                Stepper("Память · \(phone.storage) ГБ",value:$phone.storage,in:64...1024,step:64)
-                Stepper("Батарея · \(phone.battery) мА·ч",value:$phone.battery,in:2500...8000,step:500)
+    @ViewBuilder var content: some View {
+        switch (index,sub) {
+        case (0,0):
+            field("Бренд",text:$phone.brand)
+            field("Модель",text:$phone.model)
+            field("Слоган",text:Binding(get:{phone.slogan ?? ""},set:{phone.slogan=$0}))
+            info("Бюджет","$\(cash.formatted())")
+        case (0,_):
+            choice("Сегмент",["Бюджетный","Флагман","Игровой","Камерофон"],phone.segment ?? "Флагман") { phone.segment=$0 }
+            info("Цена устройства","$\(phone.price)")
+            info("Себестоимость","$\(cost)")
+        case (1,0):
+            choice("Материал",["Алюминий","Стекло","Титан"],phone.material ?? "Алюминий") { phone.material=$0 }
+            HStack(spacing:10) { ForEach(0..<finishes.count) { i in Button { phone.body=i } label: { Circle().fill(Color(uiColor:finishes[i])).frame(width:36,height:36).overlay(Circle().strokeBorder(phone.body == i ? accent : .white.opacity(0.15),lineWidth:2)) }.buttonStyle(.plain) } }
+        case (1,_):
+            info("Толщина",String(format:"%.1f мм",phone.thickness ?? 8))
+            Slider(value:Binding(get:{phone.thickness ?? 8},set:{phone.thickness=$0}),in:6...10,step:0.2)
+            choice("Защита корпуса",["Нет","IP54","IP68"],phone.water ?? "Нет") { phone.water=$0 }
+            info("Материал",phone.material ?? "Алюминий")
+        case (2,0):
+            choice("Технология",["LCD","OLED","LTPO"],phone.panelType ?? "LCD") { phone.panelType=$0 }
+            info("Диагональ",String(format:"%.1f″",phone.display))
+            Slider(value:$phone.display,in:5.4...7.2,step:0.1)
+        case (2,_):
+            choice("Герцовка",["60","90","120"],String(phone.refresh ?? 60)) { phone.refresh=Int($0) }
+            choice("Разрешение",["HD+","FHD+","QHD+"],phone.resolution ?? "FHD+") { phone.resolution=$0 }
+            choice("Вырез",["Островок","Точка","Без выреза"],phone.cutout ?? "Островок") { phone.cutout=$0 }
+            Stepper("Яркость: \(phone.peakNits ?? 800) нит",value:Binding(get:{phone.peakNits ?? 800},set:{phone.peakNits=$0}),in:400...2400,step:200)
+        case (3,0):
+            choice("Чип",["K1","K2","K3"],phone.chip) { phone.chip=$0 }
+            Stepper("RAM · \(phone.ram) ГБ",value:$phone.ram,in:4...24,step:4)
+            Stepper("Память · \(phone.storage) ГБ",value:$phone.storage,in:64...1024,step:64)
+            metric("Производительность",performance)
+        case (3,1):
+            Stepper("Батарея · \(phone.battery) мА·ч",value:$phone.battery,in:2500...8000,step:500)
+            choice("Зарядка, Вт",["20","45","80","120"],String(phone.charging ?? 20)) { phone.charging=Int($0) }
+            Toggle("Беспроводная зарядка",isOn:Binding(get:{phone.wireless ?? false},set:{phone.wireless=$0}))
+            info("Автономность (игра)","\(autonomy) ч")
+        case (3,_):
+            choice("Мобильная сеть",["4G","5G"],phone.network ?? "4G") { phone.network=$0 }
+            info("Подключения","Wi-Fi · Bluetooth")
+            info("Себестоимость","$\(cost)")
+        case (4,0):
+            Stepper("Камеры: \(phone.cameras)",value:$phone.cameras,in:1...4)
+            choice("Разрешение, МП",["12","48","108","200"],String(phone.cameraMP ?? 12)) { phone.cameraMP=Int($0) }
+        case (4,_):
+            choice("Оптический зум",["1","2","3","5"],String(phone.zoom ?? 1)) { phone.zoom=Int($0) }
+            choice("Видео",["1080p","4K","8K"],phone.video ?? "1080p") { phone.video=$0 }
+            Toggle("Ночной режим",isOn:Binding(get:{phone.nightMode ?? false},set:{phone.nightMode=$0}))
+        case (5,0):
+            field("Название ОС",text:$phone.os)
+            HStack(spacing:9) { ForEach(0..<palette.count) { i in Button { phone.accent=i } label: { Circle().fill(palette[i]).frame(width:31,height:31).overlay(Circle().strokeBorder(.white,lineWidth:phone.accent == i ? 3 : 0)) }.buttonStyle(.plain) } }
+            HStack(spacing:7) { ForEach(0..<wallpapers.count) { i in Button { phone.wallpaper=i } label: { RoundedRectangle(cornerRadius:10).fill(LinearGradient(colors:wallpapers[i],startPoint:.topLeading,endPoint:.bottomTrailing)).frame(height:54).overlay(RoundedRectangle(cornerRadius:10).strokeBorder(phone.wallpaper == i ? accent : .clear,lineWidth:2)) }.buttonStyle(.plain) } }
+            Toggle("Круглые иконки",isOn:$phone.round)
+        case (5,1):
+            Toggle("Always-On Display",isOn:Binding(get:{phone.alwaysOn ?? false},set:{phone.alwaysOn=$0}))
+            Toggle("Виджет рабочего стола",isOn:Binding(get:{phone.widgets ?? true},set:{phone.widgets=$0}))
+            Toggle("Док-панель",isOn:Binding(get:{phone.dock ?? true},set:{phone.dock=$0}))
+        case (5,_):
+            Toggle("Стеклянный стиль ОС",isOn:Binding(get:{phone.glass ?? true},set:{phone.glass=$0}))
+            Toggle("Анимации ОС",isOn:Binding(get:{phone.motion ?? true},set:{phone.motion=$0}))
+            Toggle("Тактильный отклик",isOn:Binding(get:{phone.haptics ?? true},set:{phone.haptics=$0}))
+        case (6,0):
+            Text("Игровая диагностика").font(.headline)
+            ProgressView(value:testProgress).tint(accent)
+            Button(running ? "Тестирование…" : tested ? "Повторить тесты" : "Запустить тесты") { runTests() }.buttonStyle(.borderedProminent).disabled(running)
+            Text("Оценки рассчитываются из компонентов").font(.caption).foregroundStyle(.secondary)
+        case (6,_):
+            if tested {
                 metric("Производительность",performance)
-                Text("Игровая оценка автономности: \(autonomy) ч").font(.caption)
-            }
-        case 4:
-            card("Модули камеры") {
-                Stepper("Количество: \(phone.cameras)",value:$phone.cameras,in:1...4)
-                chips(["12 МП","48 МП","108 МП","200 МП"],selected:"\(phone.cameraMP ?? 12) МП") { phone.cameraMP = Int($0.split(separator:" ").first ?? "12") ?? 12 }
-                Text("Основная камера · виртуальные характеристики").font(.caption).foregroundStyle(.secondary)
-            }
-        case 5:
-            card("Настройки интерфейса") {
-                TextField("Название ОС",text:$phone.os).textFieldStyle(.roundedBorder)
-                HStack { ForEach(0..<palette.count) { i in Button { phone.accent = i } label: { Circle().fill(palette[i]).frame(width:34,height:34).overlay(Circle().strokeBorder(.white,lineWidth:phone.accent == i ? 3 : 0)) }.buttonStyle(.plain) } }
-                HStack { ForEach(0..<wallpapers.count) { i in Button { phone.wallpaper = i } label: { RoundedRectangle(cornerRadius:12).fill(LinearGradient(colors:wallpapers[i],startPoint:.topLeading,endPoint:.bottomTrailing)).frame(height:65).overlay(RoundedRectangle(cornerRadius:12).strokeBorder(phone.wallpaper == i ? accent : .clear,lineWidth:2)) }.buttonStyle(.plain) } }
-                Toggle("Скруглённые иконки",isOn:$phone.round)
-                Toggle("Liquid Glass в ОС",isOn:Binding(get:{phone.glass ?? true},set:{phone.glass = $0}))
-                Toggle("Тактильный отклик",isOn:Binding(get:{phone.haptics ?? true},set:{phone.haptics = $0}))
-                Button(action:test) { Label("Открыть эмулятор",systemImage:"play.fill").frame(maxWidth:.infinity).padding(10) }.buttonStyle(.borderedProminent)
-            }
-        case 6:
-            card("Лаборатория") {
-                ProgressView(value:testProgress).tint(accent)
-                if tested {
-                    metric("Производительность",performance)
-                    metric("Энергоэффективность",min(100,autonomy*5))
-                    metric("Тепловой запас",max(0,100-performance/2))
-                    Text("Расчётные игровые оценки, не измерения реального устройства").font(.caption2).foregroundStyle(.secondary)
-                }
-                Button(tested ? "Повторить тесты" : "Запустить тесты") { runTests() }.buttonStyle(.borderedProminent)
-            }
+                metric("Автономность",min(100,autonomy*5))
+                metric("Тепловой запас",max(0,100-performance/2))
+            } else { Text("Сначала запусти тест на соседней вкладке").font(.subheadline) }
+        case (7,0):
+            Text(phone.brand+" "+phone.model).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.6)
+            Text(phone.slogan?.isEmpty == false ? phone.slogan! : "Создано для нового поколения").font(.caption).lineLimit(2)
+            Text("\(phone.display, specifier:"%.1f")″ · \(phone.chip) · \(phone.ram) ГБ").font(.caption)
         default:
-            card("Презентация") {
-                Text(phone.slogan?.isEmpty == false ? phone.slogan! : "Создано для нового поколения").font(.headline)
-                Text("\(phone.display, specifier:"%.1f")″ · \(phone.refresh ?? 60) Гц · \(phone.chip) · \(phone.ram) ГБ")
-                Stepper("Цена: $\(phone.price)",value:$phone.price,in:99...2499,step:50)
-                Text("Партия 100 устройств: $\(cost*100)").font(.caption).foregroundStyle(.secondary)
-                Button(action:release) { Label("Перейти к выпуску",systemImage:"arrow.up.right").frame(maxWidth:.infinity).padding(9) }.buttonStyle(.borderedProminent)
-            }
+            Stepper("Цена: $\(phone.price)",value:$phone.price,in:99...2499,step:50)
+            choice("Партия",["25","50","100","250","500"],String(phone.batch ?? 100)) { phone.batch=Int($0) }
+            info("Затраты","$\(cost*(phone.batch ?? 100))")
         }
     }
     var footer: some View {
-        HStack(spacing:10) {
-            Button { navigate(index-1) } label: { Image(systemName:"chevron.left").font(.headline).frame(width:48,height:48).studioGlass(19) }.buttonStyle(.plain).disabled(index == 0).opacity(index == 0 ? 0.4 : 1)
-            Button { if index == 7 { release() } else { navigate(index+1) } } label: {
-                HStack { Spacer(); Text(index == 7 ? "К выпуску" : "Дальше").font(.headline); Spacer(); Image(systemName:"arrow.right") }.padding(.horizontal,16).frame(height:48).background(accent.opacity(0.8),in:RoundedRectangle(cornerRadius:19)).foregroundStyle(.black)
+        HStack(spacing:8) {
+            if !systemOnly {
+                Button { if sub > 0 { changePage(sub-1) } else { navigate(index-1) } } label: { Image(systemName:"chevron.left").frame(width:44,height:44).studioGlass(15) }.buttonStyle(.plain).disabled(index == 0 && sub == 0)
+            }
+            Button { if systemOnly { test() } else if sub+1 < pages[index].count { changePage(sub+1) } else if index == 7 { release() } else { navigate(index+1) } } label: {
+                HStack { Spacer(); Text(systemOnly ? "Запустить ОС" : index == 7 && sub == pages[index].count-1 ? "К выпуску" : "Дальше").font(.headline); Spacer(); Image(systemName:"arrow.right") }.padding(.horizontal,14).frame(height:44).background(accent.opacity(0.78),in:RoundedRectangle(cornerRadius:16)).foregroundStyle(.black)
             }.buttonStyle(.plain)
-        }.padding(.horizontal,15).padding(.bottom,5)
+            if index == 5 && !systemOnly { Button(action:test) { Image(systemName:"play.fill").frame(width:44,height:44).studioGlass(15) }.buttonStyle(.plain) }
+        }
     }
-    func card<C:View>(_ title:String,@ViewBuilder content:()->C)->some View {
-        VStack(alignment:.leading,spacing:15) { Text(title).font(.headline); content() }.padding(17).frame(maxWidth:.infinity,alignment:.leading).studioGlass(25)
+    func field(_ title:String,text:Binding<String>)->some View {
+        VStack(alignment:.leading,spacing:4) { Text(title).font(.caption).foregroundStyle(.secondary); TextField(title,text:text).textFieldStyle(.roundedBorder) }
     }
-    func chips(_ values:[String],selected:String,action:@escaping(String)->Void)->some View {
-        LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:9) {
-            ForEach(values,id:\.self) { v in Button { withAnimation(.spring(response:0.3,dampingFraction:0.8)) { action(v) } } label: { HStack { Text(v).font(.subheadline.bold()); Spacer(); if selected == v { Image(systemName:"checkmark.circle.fill") } }.padding(12).frame(maxWidth:.infinity).background(selected == v ? accent.opacity(0.24) : .white.opacity(0.07),in:RoundedRectangle(cornerRadius:14)).foregroundStyle(selected == v ? accent : .white) }.buttonStyle(.plain) }
+    func info(_ title:String,_ value:String)->some View {
+        HStack { Text(title).foregroundStyle(.secondary); Spacer(); Text(value).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.65) }.font(.subheadline)
+    }
+    func choice(_ label:String,_ values:[String],_ selected:String,_ action:@escaping(String)->Void)->some View {
+        HStack {
+            Text(label).font(.subheadline).lineLimit(1)
+            Spacer()
+            Menu { ForEach(values,id:\.self) { v in Button { action(v) } label: { if selected == v { Label(v,systemImage:"checkmark") } else { Text(v) } } } } label: { HStack(spacing:5) { Text(selected).lineLimit(1); Image(systemName:"chevron.up.chevron.down").font(.caption2) }.font(.subheadline.bold()).padding(.horizontal,10).frame(height:38).background(accent.opacity(0.13),in:RoundedRectangle(cornerRadius:12)) }
         }
     }
     func metric(_ title:String,_ value:Int)->some View {
-        VStack(alignment:.leading,spacing:6) { HStack { Text(title).font(.caption); Spacer(); Text("\(value)/100").font(.caption.monospacedDigit()) }; ProgressView(value:Double(value),total:100).tint(accent) }
+        VStack(alignment:.leading,spacing:4) { info(title,"\(value)/100"); ProgressView(value:Double(value),total:100).tint(accent) }
     }
-    func navigate(_ next:Int) {
-        guard (0..<8).contains(next),next != index else { return }
-        direction = next > index ? 1 : -1
+    func navigate(_ n:Int) {
+        guard (0..<8).contains(n),!systemOnly else { return }
         if phone.haptics ?? true { UISelectionFeedbackGenerator().selectionChanged() }
-        withAnimation(.spring(response:0.36,dampingFraction:0.84)) { stage = next }
+        withAnimation(.easeInOut(duration:0.24)) { stage=n; page=0 }
+    }
+    func changePage(_ n:Int) {
+        guard pages[index].indices.contains(n) else { return }
+        withAnimation(.easeInOut(duration:0.2)) { page=n }
     }
     func runTests() {
-        tested = false; testProgress = 0
-        withAnimation(.easeInOut(duration:1.2)) { testProgress = 1 }
-        DispatchQueue.main.asyncAfter(deadline:.now()+1.25) { tested = true }
+        guard !running else { return }
+        running=true; tested=false; testProgress=0
+        withAnimation(.easeInOut(duration:1.2)) { testProgress=1 }
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.25) { running=false; tested=true; if index == 6 { changePage(1) } }
     }
 }
-
 struct VirtualGlass: ViewModifier {
     let enabled: Bool
     let radius: CGFloat

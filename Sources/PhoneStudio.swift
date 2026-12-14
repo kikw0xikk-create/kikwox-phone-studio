@@ -27,6 +27,21 @@ struct Phone: Codable, Equatable, Identifiable {
     var cameraMP: Int? = nil
     var alwaysOn: Bool? = nil
     var haptics: Bool? = nil
+    var panelType: String? = nil
+    var resolution: String? = nil
+    var peakNits: Int? = nil
+    var cutout: String? = nil
+    var charging: Int? = nil
+    var wireless: Bool? = nil
+    var network: String? = nil
+    var water: String? = nil
+    var zoom: Int? = nil
+    var nightMode: Bool? = nil
+    var video: String? = nil
+    var widgets: Bool? = nil
+    var dock: Bool? = nil
+    var motion: Bool? = nil
+    var batch: Int? = nil
 }
 struct Save: Codable {
     var phone = Phone()
@@ -47,23 +62,27 @@ struct Studio: View {
     }()
     @State private var tab = 0
     @State private var message = ""
+    @State private var companyPage = 0
+    @State private var historyIndex = 0
     var color: Color { palette[save.phone.accent] }
-    var cost: Int { 90 + (save.phone.refresh ?? 60)/3 + (save.phone.cameraMP ?? 12)/2 + (save.phone.material == "Титан" ? 65 : 0) + save.phone.ram * 7 + save.phone.storage / 4 + save.phone.battery / 100 + save.phone.cameras * 25 + (save.phone.chip == "K3" ? 100 : save.phone.chip == "K2" ? 50 : 0) }
+    var extraCost: Int { (save.phone.panelType == "OLED" ? 35 : save.phone.panelType == "LTPO" ? 65 : 0) + (save.phone.charging ?? 20)/3 + (save.phone.wireless == true ? 15 : 0) + (save.phone.zoom ?? 1)*4 + (save.phone.network == "5G" ? 20 : 0) + (save.phone.water == "IP68" ? 18 : 0) }
+    var cost: Int { 90 + extraCost + (save.phone.refresh ?? 60)/3 + (save.phone.cameraMP ?? 12)/2 + (save.phone.material == "Титан" ? 65 : 0) + save.phone.ram * 7 + save.phone.storage / 4 + save.phone.battery / 100 + save.phone.cameras * 25 + (save.phone.chip == "K3" ? 100 : save.phone.chip == "K2" ? 50 : 0) }
     var body: some View {
         VStack(spacing: 0) {
             if tab != 2 {
             HStack {
-                VStack(alignment: .leading) {
+                StudioMark(accent: color, size: 43)
+                VStack(alignment: .leading, spacing: 2) {
                     Text("KIKWOX / STUDIO").font(.caption.bold()).tracking(3).foregroundStyle(color)
-                    Text(["Создание","Редактор ОС","Тест телефона","Компания"][tab]).font(.system(size: 29, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
+                    Text(["Создание","Редактор ОС","Тест телефона","Компания"][tab]).font(.system(size: 23, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
                 }
                 Spacer()
                 Text("$" + save.cash.formatted()).font(.caption.monospacedDigit()).foregroundStyle(.green)
-            }.padding()
+            }.padding(.horizontal, 15).padding(.vertical, 7)
             }
             Group {
                 if tab == 0 { CreationWizard(phone: $save.phone, cash: save.cash, cost: cost, test: { tab = 2 }, release: { tab = 3 }) }
-                else if tab == 1 { editor }
+                else if tab == 1 { CreationWizard(phone: $save.phone, cash: save.cash, cost: cost, test: { tab = 2 }, release: { tab = 3 }, systemOnly: true) }
                 else if tab == 2 { VirtualPhone(phone: $save.phone, exit: { tab = 0 }) }
                 else { company }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,12 +91,12 @@ struct Studio: View {
                 ForEach(0..<4) { i in
                     Button { withAnimation(.easeInOut(duration: 0.2)) { tab = i } } label: {
                         VStack(spacing: 5) {
-                            Image(systemName: ["iphone.gen3","square.grid.2x2","play.rectangle","chart.bar.xaxis"][i]).font(.title3)
+                            Image(systemName: ["iphone.gen3","square.grid.2x2","play.rectangle","chart.bar.xaxis"][i]).font(.system(size: 17, weight: .semibold)).frame(width: 40,height: 33).studioGlass(13)
                             Text(["Телефон","Система","Тест","Студия"][i]).font(.caption2)
                         }.foregroundStyle(tab == i ? color : .gray).frame(maxWidth: .infinity)
                     }.buttonStyle(.plain)
                 }
-            }.padding(.vertical, 12).studioGlass(24).padding(.horizontal, 12).padding(.bottom, 5)
+            }.padding(.vertical, 5).studioGlass(24).padding(.horizontal, 12).padding(.bottom, 5)
             }
         }.background { ZStack { Color(red: 0.045, green: 0.06, blue: 0.09); RadialGradient(colors: [color.opacity(0.19), .clear], center: .topTrailing, startRadius: 0, endRadius: 420) }.ignoresSafeArea() }.tint(color)
         .onChange(of: save.phone) { _,_ in persist() }
@@ -134,34 +153,56 @@ struct Studio: View {
         }
     }
     var company: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                panel("Показатели") {
-                    Text("$" + save.cash.formatted()).font(.largeTitle.bold()).foregroundStyle(.green)
-                    Text("Продано: \(save.sold) устройств")
-                    Text("Выпущено моделей: \(save.released.count)")
+        VStack(spacing: 12) {
+            Picker("Раздел", selection: $companyPage) { Text("Обзор").tag(0); Text("Выпуск").tag(1); Text("История").tag(2) }.pickerStyle(.segmented)
+            if companyPage == 0 {
+                panel("Баланс") {
+                    Text("$" + save.cash.formatted()).font(.system(size: 32, weight: .bold)).foregroundStyle(.green).lineLimit(1).minimumScaleFactor(0.6)
+                    HStack { VStack(alignment:.leading) { Text("\(save.sold)").font(.title2.bold()); Text("Продано").font(.caption) }; Spacer(); VStack(alignment:.trailing) { Text("\(save.released.count)").font(.title2.bold()); Text("Моделей").font(.caption) } }
                 }
+                panel("Последняя модель") {
+                    Text(save.released.last.map { $0.brand + " " + $0.model } ?? "Пока нет релизов").font(.headline)
+                    Button("Перейти к выпуску") { companyPage = 1 }.buttonStyle(.borderedProminent)
+                }
+            } else if companyPage == 1 {
                 panel("Новый релиз") {
-                    Text(save.phone.brand + " " + save.phone.model).font(.title2.bold())
-                    Stepper("Цена: $\(save.phone.price)", value: $save.phone.price, in: 99...2499, step: 50)
-                    Text("Тестовая партия: 100 шт. · затраты $\(cost * 100)").font(.caption).foregroundStyle(.secondary)
-                    Button("Выпустить модель") {
-                        guard save.cash >= cost * 100 else { message = "Не хватает средств"; return }
-                        var phone = save.phone
-                        phone.id = UUID()
-                        let demand = min(100, max(5, 95 + phone.ram * 2 + phone.cameras * 3 - phone.price / 15))
-                        save.cash += phone.price * demand - cost * 100
-                        save.sold += demand
-                        save.released.append(phone)
-                        persist()
-                        message = "Продано \(demand) из 100 устройств"
-                    }.buttonStyle(.borderedProminent).tint(color)
+                    Text(save.phone.brand + " " + save.phone.model).font(.title2.bold()).lineLimit(1)
+                    Stepper("Цена: $\(save.phone.price)", value:$save.phone.price,in:99...2499,step:50)
+                    Picker("Партия",selection:Binding(get:{save.phone.batch ?? 100},set:{save.phone.batch = $0})) { ForEach([25,50,100,250,500],id:\.self) { Text("\($0) шт.").tag($0) } }
+                    Text("Затраты: $\(cost * (save.phone.batch ?? 100))").font(.subheadline)
+                    Text("Прогноз продаж: \(expectedSales) шт.").font(.subheadline)
+                    Text("Прогноз прибыли: $\(expectedSales * save.phone.price - cost * (save.phone.batch ?? 100))").font(.caption).foregroundStyle(.secondary)
+                    Button("Выпустить модель") { publish() }.buttonStyle(.borderedProminent)
                 }
-                ForEach(save.released.reversed()) { p in
-                    panel(p.brand + " " + p.model) { Text("\(p.os) · \(p.ram) ГБ · $\(p.price)") }
+            } else if save.released.isEmpty {
+                panel("История") { Text("Выпусти первый смартфон") }
+            } else {
+                let models = Array(save.released.reversed())
+                let current = models[min(historyIndex,models.count-1)]
+                panel("Модель \(min(historyIndex,models.count-1)+1) из \(models.count)") {
+                    Text(current.brand + " " + current.model).font(.title2.bold()).lineLimit(1)
+                    Text("\(current.os) · \(current.ram) ГБ · $\(current.price)")
+                    Text("\(current.display, specifier:"%.1f")″ · \(current.refresh ?? 60) Гц · \(current.chip)").font(.caption)
+                    Button("Редактировать копию") { var copy = current; copy.id = UUID(); save.phone = copy; tab = 0 }.buttonStyle(.borderedProminent)
+                    HStack { Button { historyIndex = max(0,historyIndex-1) } label: { Image(systemName:"chevron.left").frame(width:44,height:36) }; Spacer(); Button { historyIndex = min(models.count-1,historyIndex+1) } label: { Image(systemName:"chevron.right").frame(width:44,height:36) } }
                 }
-            }.padding()
-        }
+            }
+            Spacer(minLength:0)
+        }.padding(15)
+    }
+    var expectedSales: Int {
+        let batch = save.phone.batch ?? 100
+        let ratio = min(100,max(5,95 + save.phone.ram * 2 + save.phone.cameras * 3 - save.phone.price / 15))
+        return batch * ratio / 100
+    }
+    func publish() {
+        let batch = save.phone.batch ?? 100
+        guard save.cash >= cost*batch else { message = "Не хватает средств"; return }
+        var model = save.phone; model.id = UUID()
+        let demand = expectedSales
+        save.cash += model.price*demand - cost*batch
+        save.sold += demand; save.released.append(model); persist()
+        message = "Продано \(demand) из \(batch) устройств"
     }
     func panel<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 15) {
@@ -195,7 +236,7 @@ struct PhoneScene: UIViewRepresentable {
         part(1.42,h,depth,0.075,finishes[phone.body],0,0,0)
         part(1.32,h-0.1,0.025,0.065,.black,0,0,0.087)
         part(1.24,h-0.22,0.012,0.06,.systemIndigo,0,0,0.103)
-        part(0.35,0.075,0.018,0.035,.black,0,Float(h/2)-0.18,0.115)
+        if phone.cutout != "Без выреза" { let width: CGFloat = phone.cutout == "Точка" ? 0.075 : 0.35; part(width,0.075,0.018,0.035,.black,0,Float(h/2)-0.18,0.115) }
         for i in 0..<phone.cameras {
             let g = SCNCylinder(radius: 0.15, height: 0.07)
             g.firstMaterial?.diffuse.contents = UIColor.black
@@ -348,7 +389,7 @@ struct VirtualPhone: View {
             TabView(selection: $page) {
                 ForEach(0..<max(1, (ordered.count + 7)/8)) { p in
                     VStack(spacing: 16) {
-                        if p == 0 {
+                        if p == 0 && (phone.widgets ?? true) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(Date(), style: .date).font(.caption)
@@ -375,11 +416,13 @@ struct VirtualPhone: View {
                     if v.translation.height > 55 && abs(v.translation.width) < 45 && !editing { animate { overlay = "search" } }
                 })
             HStack(spacing: 6) { ForEach(0..<2) { p in Circle().fill(.white.opacity(page == p ? 1 : 0.35)).frame(width: 6, height: 6).onTapGesture { animate { page = p } } } }
+            if phone.dock ?? true {
             HStack(spacing: 12) {
                 ForEach(["Заметки","Музыка","Магазин","Настройки"], id: \.self) { app in
                     Button { open(app) } label: { iconGraphic(app, size: 46) }.buttonStyle(.plain)
                 }
             }.frame(maxWidth: .infinity).padding(12).modifier(VirtualGlass(enabled: phone.glass ?? true, radius: 25)).padding(.horizontal, 12)
+            }
         }.padding(.bottom, 5)
     }
     func iconGraphic(_ app: String, size: CGFloat) -> some View {
@@ -591,7 +634,7 @@ struct VirtualPhone: View {
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    func animate(_ action: () -> Void) { withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) { action() } }
+    func animate(_ action: () -> Void) { if phone.motion ?? true { withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) { action() } } else { action() } }
     func unlock() { if phone.haptics ?? true { UISelectionFeedbackGenerator().selectionChanged() }; animate { locked = false; overlay = nil } }
     func goHome() { animate { active = nil; overlay = nil; editing = false } }
     func open(_ app: String) { animate { locked = false; overlay = nil; editing = false; active = app; recent.removeAll { $0 == app }; recent.insert(app, at: 0) } }
